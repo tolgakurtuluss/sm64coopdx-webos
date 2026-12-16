@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+- TV performance defaults, applied once to existing settings: 30 FPS frame limit (no interpolated frames), bilinear texture filtering, 3x draw distance instead of infinite, no MSAA. Everything can still be changed in Options.
+- Larger sound buffer on webOS (1024-sample device buffer, about 70 ms queued) to stop sound from stuttering when a frame runs slow.
+
 ## 0.1.6
 - Menus fit the TV screen: the CoopNet rules panel no longer cuts its Back and Yes buttons in half.
 - The game log now records the window and drawable size at start.

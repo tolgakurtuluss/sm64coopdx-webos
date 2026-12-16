@@ -91,6 +91,10 @@ Use **Direct Connection**. One player hosts with **Host > Direct Connection** (d
 > [!WARNING]
 > Public **CoopNet** lobbies only allow unmodified builds of sm64coopdx (rule 3 of the in-game CoopNet rules). This port is a modified build, so please don't use it in public lobbies.
 
+### Performance
+
+TV chips are much slower than a PC. On first start (and once after updating to 0.1.7) the port sets lighter defaults: a 30 FPS frame limit, bilinear texture filtering, 3x draw distance and no MSAA. The game itself runs at 30 Hz, so 30 FPS loses no game updates. If your TV keeps up, you can raise these in **Options > Display**.
+
 ### Files on the TV
 
 The app runs in the webOS app jail. Its log, `crash.txt`, saves, config and the copied ROM are in:
