@@ -33,6 +33,7 @@ fetch() { # repo ref dir
   fi
   git -C "$3" fetch -q --depth 1 origin "$2"
   git -C "$3" checkout -q -f FETCH_HEAD
+  git -C "$3" clean -fdq
 }
 
 echo "==> webOS SDK ($SDK_TAG)"
