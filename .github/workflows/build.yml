@@ -31,7 +31,9 @@ jobs:
           if gh release view "v$VER" >/dev/null 2>&1; then
             echo "v$VER already released"
           else
-            gh release create "v$VER" dist/*.ipk --title "v$VER" --notes "sm64coopdx for LG webOS v$VER. Bring your own US ROM."
+            awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+            printf '\nBring your own Super Mario 64 US ROM. No game data is included.\n' >> notes.md
+            gh release create "v$VER" dist/*.ipk --title "v$VER" --notes-file notes.md
           fi
         env:
           GH_TOKEN: ${{ github.token }}

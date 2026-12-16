@@ -302,6 +302,28 @@ index 7f5f519..ace1327 100644
  #else
      crash_handler_set_text(8, 30, 0x80, 0x80, 0x80, "%s", "Cannot access the registers on this system.");
  #endif
+diff --git a/src/pc/djui/djui_gfx.c b/src/pc/djui/djui_gfx.c
+index aa53329..1dcaf64 100644
+--- a/src/pc/djui/djui_gfx.c
++++ b/src/pc/djui/djui_gfx.c
+@@ -1,3 +1,4 @@
++#include <math.h>
+ #include <ultra64.h>
+ #include "sm64.h"
+ #include "djui.h"
+@@ -71,6 +72,12 @@ f32 djui_gfx_get_scale(void) {
+     if (configDjuiScale == 0) { // auto
+         u32 windowWidth, windowHeight;
+         gfx_get_dimensions(&windowWidth, &windowHeight);
++#ifdef TARGET_WEBOS
++        // On the TV the desktop rounding left tall panels (rules) running off the
++        // bottom of the screen, cutting their buttons in half.
++        // Keep at least ~1200 UI units of height so every panel fits.
++        return clamp((f32)windowHeight / 1200.0f, 0.5f, 1.5f);
++#endif
+         return clamp(round_to_multiple_f(((f32)windowHeight / (f32)SCREEN_HEIGHT) / 4.0f, 0.5f), 0.5f, 1.5f);
+     } else {
+         switch (configDjuiScale) {
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
 index ff35d03..b617605 100644
 --- a/src/pc/gfx/gfx_opengl.c
@@ -377,7 +399,7 @@ index ff35d03..b617605 100644
      glDepthFunc(GL_LEQUAL);
      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 diff --git a/src/pc/gfx/gfx_sdl.c b/src/pc/gfx/gfx_sdl.c
-index be965e8..fce2754 100644
+index be965e8..d4e1eb8 100644
 --- a/src/pc/gfx/gfx_sdl.c
 +++ b/src/pc/gfx/gfx_sdl.c
 @@ -72,6 +72,11 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
@@ -422,7 +444,22 @@ index be965e8..fce2754 100644
  
      if (configWindow.msaa > 0) {
          SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-@@ -200,7 +219,20 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
+@@ -151,6 +170,14 @@ static void gfx_sdl_init(const char *window_title) {
+     if (configWindow.fullscreen) {
+         SDL_ShowCursor(SDL_DISABLE);
+     }
++#ifdef TARGET_WEBOS
++    {
++        int ww = 0, wh = 0, dw = 0, dh = 0;
++        SDL_GetWindowSize(wnd, &ww, &wh);
++        SDL_GL_GetDrawableSize(wnd, &dw, &dh);
++        printf("webOS window %dx%d, drawable %dx%d\n", ww, wh, dw, dh);
++    }
++#endif
+ 
+     controller_bind_init();
+ }
+@@ -200,7 +227,20 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
      if (height) *height = h;
  }
  
@@ -443,7 +480,7 @@ index be965e8..fce2754 100644
      const Uint8 *state = SDL_GetKeyboardState(NULL);
  
      if ((state[SDL_SCANCODE_LALT] || state[SDL_SCANCODE_RALT]) && state[SDL_SCANCODE_RETURN]) {
-@@ -214,6 +246,9 @@ static void gfx_sdl_onkeydown(int scancode) {
+@@ -214,6 +254,9 @@ static void gfx_sdl_onkeydown(int scancode) {
  }
  
  static void gfx_sdl_onkeyup(int scancode) {

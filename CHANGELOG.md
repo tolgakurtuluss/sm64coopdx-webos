@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.1.6
+- Menus fit the TV screen: the CoopNet rules panel no longer cuts its Back and Yes buttons in half.
+- The game log now records the window and drawable size at start.
+- English README with install guide, controls and port notes.
+
+## 0.1.5
+- Fixed two fragment shader lines that Mali's GLSL ES compiler rejected (float and int mixed), and a reserved word used as a parameter name. First build that starts the game on a TV.
+
+## 0.1.4
+- Memory pools hand out 8-byte-aligned memory on 32-bit ARM (fixes a crash while setting Mario's colours).
+
+## 0.1.3
+- Sound banks and sequence tables are converted to the 32-bit layout at build time (fixes a crash after the ROM loads).
+
+## 0.1.2
+- Crash diagnostics: `crash.txt` and `sm64coopdx.log` in the save folder, ARM registers on the crash screen.
+
+## 0.1.1
+- Packaged with LG's `ares-package`, so the TV accepts the `.ipk`.
+
+## 0.1.0
+- First webOS build: cross-compiled for armv7 softfp, OpenGL ES 2.0, TV's own SDL2, ROM from USB.
