@@ -1,0 +1,11 @@
+{
+    "id": "com.tk.sm64coopdx",
+    "version": "0.1.0",
+    "vendor": "sm64coopdx webOS port",
+    "type": "native",
+    "main": "sm64coopdx",
+    "title": "sm64coopdx",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "iconColor": "#161e3a"
+}

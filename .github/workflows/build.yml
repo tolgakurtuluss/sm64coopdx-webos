@@ -1,0 +1,37 @@
+name: Build ipk
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host tools
+        run: sudo apt-get update -qq && sudo apt-get install -y bsdextrautils
+
+      - name: Build
+        run: scripts/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipk
+          path: dist/*.ipk
+
+      - name: Release on version bump
+        if: github.ref == 'refs/heads/main'
+        run: |
+          VER=$(python3 -c 'import json;print(json.load(open("webos/appinfo.json"))["version"])')
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            echo "v$VER already released"
+          else
+            gh release create "v$VER" dist/*.ipk --title "v$VER" --notes "sm64coopdx for LG webOS v$VER. Bring your own US ROM."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

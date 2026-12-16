@@ -1,0 +1,465 @@
+diff --git a/Makefile b/Makefile
+index 9405b2b..0348300 100644
+--- a/Makefile
++++ b/Makefile
+@@ -35,6 +35,8 @@ TARGET_RPI ?= 0
+ 
+ # Build and optimize for RK3588 processor
+ TARGET_RK3588 ?= 0
++# Build for LG webOS TVs (cross compile with the buildroot-nc4 webOS SDK)
++TARGET_WEBOS ?= 0
+ 
+ # Makeflag to enable OSX fixes
+ OSX_BUILD ?= 0
+@@ -131,6 +133,16 @@ ifeq ($(HOST_OS),Linux)
+   endif
+ endif
+ 
++ifeq ($(TARGET_WEBOS),1)
++  # Cross compiling from any host: ignore host CPU detection
++  TARGET_RPI := 0
++  DISCORD_SDK := 0
++  UPDATER := 0
++  CROSS ?= arm-webos-linux-gnueabi-
++  # Static softfp builds of lua, libjuice and libcoopnet (see webos/build-deps.sh)
++  WEBOS_DEPS ?= webos/deps/lib
++endif
++
+ # MXE overrides
+ 
+ ifeq ($(WINDOWS_BUILD),1)
+@@ -357,6 +369,10 @@ ifeq ($(TARGET_RK3588),1) # Define RK3588 to change SDL2 title & GLES2 hints
+   DEFINES += USE_GLES=1
+ endif
+ 
++ifeq ($(TARGET_WEBOS),1) # webOS: GLES2 through the TV's own SDL2/EGL
++  DEFINES += USE_GLES=1 TARGET_WEBOS=1
++endif
++
+ ifeq ($(OSX_BUILD),1) # Modify GFX & SDL2 for OSX GL
+   DEFINES += OSX_BUILD=1
+ endif
+@@ -725,6 +741,8 @@ endif
+ # SDL2 Flags
+ ifeq ($(WINDOWS_BUILD),1)
+   BACKEND_LDFLAGS += -lglew32 -lglu32 -lopengl32
++else ifeq ($(TARGET_WEBOS),1)
++  BACKEND_LDFLAGS += -lGLESv2
+ else ifeq ($(TARGET_RPI),1)
+   BACKEND_LDFLAGS += -lGLESv2
+ else ifeq ($(TARGET_RK3588),1)
+@@ -808,6 +826,9 @@ ifeq ($(WINDOWS_BUILD),1)
+     LDFLAGS += -no-pie
+   endif
+   LDFLAGS += -T windows.ld
++else ifeq ($(TARGET_WEBOS),1)
++  # libstdc++/libgcc are linked statically: older TVs ship a much older libstdc++
++  LDFLAGS := $(OPT_FLAGS) -lm $(BACKEND_LDFLAGS) -no-pie -static-libstdc++ -static-libgcc
+ else ifeq ($(TARGET_RPI),1)
+   LDFLAGS := $(OPT_FLAGS) -lm $(BACKEND_LDFLAGS) -no-pie
+ else ifeq ($(TARGET_RK3588),1)
+@@ -858,6 +879,8 @@ LDFLAGS += -lz
+ # Update checker library
+ ifeq ($(WINDOWS_BUILD),1)
+   LDFLAGS += -lwininet
++else ifeq ($(TARGET_WEBOS),1)
++  # no libcurl dependency on webOS: the update checker is disabled there
+ else
+   LDFLAGS += -lcurl
+ endif
+@@ -875,6 +898,8 @@ else ifeq ($(OSX_BUILD),1)
+   else
+     LDFLAGS += -L./lib/lua/mac_intel/ -l lua53
+   endif
++else ifeq ($(TARGET_WEBOS),1)
++  LDFLAGS += -L$(WEBOS_DEPS) -l:liblua53-webos.a
+ else ifeq ($(TARGET_RPI),1)
+ 	ifneq (,$(findstring aarch64,$(machine)))
+     LDFLAGS += -Llib/lua/linux -l:liblua53-arm64.a
+@@ -906,6 +931,8 @@ ifeq ($(COOPNET),1)
+       COOPNET_LIBS += ./lib/coopnet/mac_intel/libcoopnet.dylib
+       COOPNET_LIBS += ./lib/coopnet/mac_intel/libjuice.1.6.2.dylib
+     endif
++  else ifeq ($(TARGET_WEBOS),1)
++    LDFLAGS += -L$(WEBOS_DEPS) -l:libcoopnet-webos.a -l:libjuice-webos.a
+   else ifeq ($(TARGET_RPI),1)
+     ifneq (,$(findstring aarch64,$(machine)))
+       LDFLAGS += -Llib/coopnet/linux -l:libcoopnet-arm64.a -l:libjuice-arm64.a
+@@ -967,7 +994,9 @@ CFLAGS += -fPIE
+ # Prevent a crash with -sopt
+ export LANG := C
+ 
+-ifeq ($(OSX_BUILD),0)
++ifeq ($(TARGET_WEBOS),1)
++  LDFLAGS += -l:libatomic.a
++else ifeq ($(OSX_BUILD),0)
+   LDFLAGS += -latomic
+ endif
+ 
+@@ -1024,6 +1053,11 @@ ifeq ($(LUA_UNSAFE),1)
+ endif
+ 
+ # Check for rpi option
++ifeq ($(TARGET_WEBOS),1)
++  CC_CHECK_CFLAGS += -DTARGET_WEBOS
++  CFLAGS += -DTARGET_WEBOS
++endif
++
+ ifeq ($(TARGET_RPI),1)
+   CC_CHECK_CFLAGS += -DTARGET_RPI
+   CFLAGS += -DTARGET_RPI
+diff --git a/src/pc/controller/controller_sdl.c b/src/pc/controller/controller_sdl.c
+index 29f48ea..59e9c20 100644
+--- a/src/pc/controller/controller_sdl.c
++++ b/src/pc/controller/controller_sdl.c
+@@ -27,6 +27,17 @@
+ #include "pc/djui/djui_panel_pause.h"
+ #include "pc/djui/djui_hud_utils.h"
+ 
++#ifdef TARGET_WEBOS
++// The TV's own libSDL2 is used at runtime and older webOS releases ship an
++// older SDL2. Newer functions are referenced weakly so the binary still loads
++// there; they read as NULL when the TV's SDL2 does not have them.
++#pragma weak SDL_GameControllerRumble
++#pragma weak SDL_GameControllerHasRumble
++#define SDL_RUMBLE_AVAILABLE() (SDL_GameControllerRumble != NULL && SDL_GameControllerHasRumble != NULL)
++#else
++#define SDL_RUMBLE_AVAILABLE() (true)
++#endif
++
+ #define MAX_JOYBINDS 32
+ #define MAX_MOUSEBUTTONS 8 // arbitrary
+ #define MAX_JOYBUTTONS 32  // arbitrary; includes virtual keys for triggers
+@@ -351,7 +362,7 @@ static void controller_sdl_rumble_play(f32 strength, f32 length) {
+     } else {
+ #if SDL_VERSION_ATLEAST(2,0,18)
+         uint16_t scaled_strength = strength * pow(2, 16) - 1;
+-        if (SDL_GameControllerHasRumble(sdl_cntrl) == SDL_TRUE) {
++        if (SDL_RUMBLE_AVAILABLE() && SDL_GameControllerHasRumble(sdl_cntrl) == SDL_TRUE) {
+             SDL_GameControllerRumble(sdl_cntrl, scaled_strength, scaled_strength, (u32)(length * 1000.0f));
+         }
+ #endif
+@@ -363,7 +374,7 @@ static void controller_sdl_rumble_stop(void) {
+         SDL_HapticRumbleStop(sdl_haptic);
+     } else {
+ #if SDL_VERSION_ATLEAST(2,0,18)
+-        if (SDL_GameControllerHasRumble(sdl_cntrl) == SDL_TRUE) {
++        if (SDL_RUMBLE_AVAILABLE() && SDL_GameControllerHasRumble(sdl_cntrl) == SDL_TRUE) {
+             SDL_GameControllerRumble(sdl_cntrl, 0, 0, 0);
+         }
+ #endif
+diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
+index ff35d03..ba49aea 100644
+--- a/src/pc/gfx/gfx_opengl.c
++++ b/src/pc/gfx/gfx_opengl.c
+@@ -315,7 +315,13 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+     // Fragment shader
+ #ifdef USE_GLES
+     append_line(fs_buf, &fs_len, "#version 100");
++    // use highp where the GPU has it (most TV GPUs); some older Mali GPUs
++    // only have mediump in fragment shaders
++    append_line(fs_buf, &fs_len, "#ifdef GL_FRAGMENT_PRECISION_HIGH");
++    append_line(fs_buf, &fs_len, "precision highp float;");
++    append_line(fs_buf, &fs_len, "#else");
+     append_line(fs_buf, &fs_len, "precision mediump float;");
++    append_line(fs_buf, &fs_len, "#endif");
+ #else
+     append_line(fs_buf, &fs_len, "#version 120");
+ #endif
+@@ -400,7 +406,12 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(struct ColorC
+         append_line(fs_buf, &fs_len, "                 vec4(c.r, p.yzx),");
+         append_line(fs_buf, &fs_len, "                 step(p.x, c.r));");
+         append_line(fs_buf, &fs_len, "    float d = q.x - min(q.w, q.y);");
++#ifdef USE_GLES
++        // 1e-10 underflows to 0 in mediump and turns into NaN; 1e-4 is safe
++        append_line(fs_buf, &fs_len, "    float e = 1.0e-4;");
++#else
+         append_line(fs_buf, &fs_len, "    float e = 1.0e-10;");
++#endif
+         append_line(fs_buf, &fs_len, "    return vec3(");
+         append_line(fs_buf, &fs_len, "        abs(q.z + (q.w - q.y) / (6.0 * d + e)), // hue");
+         append_line(fs_buf, &fs_len, "        d / (q.x + e),                          // saturation");
+@@ -835,10 +846,13 @@ static void gfx_opengl_init(void) {
+ 
+     glBindBuffer(GL_ARRAY_BUFFER, opengl_vbo);
+ 
++#ifndef USE_GLES
++    // VAOs are only needed for desktop GL 3+ core contexts (not in GLES2 headers)
+     if (vmajor >= 3 && !is_es) {
+         glGenVertexArrays(1, &opengl_vao);
+         glBindVertexArray(opengl_vao);
+     }
++#endif
+ 
+     glDepthFunc(GL_LEQUAL);
+     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+diff --git a/src/pc/gfx/gfx_sdl.c b/src/pc/gfx/gfx_sdl.c
+index be965e8..fce2754 100644
+--- a/src/pc/gfx/gfx_sdl.c
++++ b/src/pc/gfx/gfx_sdl.c
+@@ -72,6 +72,11 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
+ }
+ 
+ static void gfx_sdl_set_fullscreen(void) {
++#ifdef TARGET_WEBOS
++    // The TV always shows the app full screen; window modes don't apply.
++    configWindow.fullscreen = true;
++    return;
++#endif
+     if (configWindow.reset)
+         configWindow.fullscreen = false;
+     if (configWindow.fullscreen == IS_FULLSCREEN())
+@@ -86,6 +91,11 @@ static void gfx_sdl_set_fullscreen(void) {
+ }
+ 
+ static void gfx_sdl_reset_dimension_and_pos(void) {
++#ifdef TARGET_WEBOS
++    configWindow.reset = false;
++    gfx_sdl_set_vsync(configWindow.vsync);
++    return;
++#endif
+     if (configWindow.exiting_fullscreen) {
+         configWindow.exiting_fullscreen = false;
+         SDL_ShowCursor(0);
+@@ -116,8 +126,17 @@ static void gfx_sdl_init(const char *window_title) {
+ #endif
+ 
+     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
++#ifdef TARGET_WEBOS
++    // Let the game handle the remote's Back key instead of webOS closing the app
++    SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
++    SDL_SetHint("SDL_WEBOS_CURSOR_SLEEP_TIME", "5000");
++#endif
+     SDL_Init(SDL_INIT_VIDEO);
++#ifndef TARGET_WEBOS
++    // On webOS text input is started only when a text box is focused,
++    // otherwise the TV's on-screen keyboard could cover the game.
+     SDL_StartTextInput();
++#endif
+ 
+     if (configWindow.msaa > 0) {
+         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
+@@ -200,7 +219,20 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
+     if (height) *height = h;
+ }
+ 
++#ifdef TARGET_WEBOS
++// webOS remote keys from the TV's SDL2 (see SDL_webOS.h in the webOS SDK)
++#define WEBOS_SCANCODE_BACK 482
++static int webos_map_scancode(int scancode) {
++    // Remote "Back" acts like Escape (pause menu / back in menus)
++    if (scancode == WEBOS_SCANCODE_BACK) { return SDL_SCANCODE_ESCAPE; }
++    return scancode;
++}
++#endif
++
+ static void gfx_sdl_onkeydown(int scancode) {
++#ifdef TARGET_WEBOS
++    scancode = webos_map_scancode(scancode);
++#endif
+     const Uint8 *state = SDL_GetKeyboardState(NULL);
+ 
+     if ((state[SDL_SCANCODE_LALT] || state[SDL_SCANCODE_RALT]) && state[SDL_SCANCODE_RETURN]) {
+@@ -214,6 +246,9 @@ static void gfx_sdl_onkeydown(int scancode) {
+ }
+ 
+ static void gfx_sdl_onkeyup(int scancode) {
++#ifdef TARGET_WEBOS
++    scancode = webos_map_scancode(scancode);
++#endif
+     if (kb_key_up)
+         kb_key_up(translate_sdl_scancode(scancode));
+ }
+diff --git a/src/pc/loading.c b/src/pc/loading.c
+index abefd82..16586f6 100644
+--- a/src/pc/loading.c
++++ b/src/pc/loading.c
+@@ -187,9 +187,20 @@ void render_loading_screen(void) {
+ void render_rom_setup_screen(void) {
+     if (!sLoading) { init_loading_screen(); }
+ 
++#ifdef TARGET_WEBOS
++    loading_screen_set_segment_text("No rom detected.\nCopy your own Super Mario 64 (U) [!].z64 to a USB drive\n(top level or an \"sm64coopdx\" folder) and plug it into the TV.");
++
++    // keep looking while the screen is shown, so a USB drive can be plugged in now
++    u32 frames = 0;
++    while (!gRomIsValid) {
++        gWindowApi->main_loop(loading_screen_produce_one_frame);
++        if (++frames % 120 == 0) { main_rom_handler(); }
++    }
++#else
+     loading_screen_set_segment_text("No rom detected, drag & drop Super Mario 64 (U) [!].z64 on to this screen");
+ 
+     while (!gRomIsValid) {
+         gWindowApi->main_loop(loading_screen_produce_one_frame);
+     }
++#endif
+ }
+diff --git a/src/pc/platform.c b/src/pc/platform.c
+index 2eba403..c255c6b 100644
+--- a/src/pc/platform.c
++++ b/src/pc/platform.c
+@@ -296,7 +296,65 @@ static void sys_fatal_impl(const char *msg) {
+ 
+ #include <SDL2/SDL.h>
+ 
++#ifdef TARGET_WEBOS
++#include <sys/stat.h>
++#include <unistd.h>
++#include <errno.h>
++
++// mkdir -p, then check that a file can be written there
++static bool webos_dir_is_writable(const char *dir) {
++    char tmp[SYS_MAX_PATH];
++    snprintf(tmp, sizeof(tmp), "%s", dir);
++    for (char *p = tmp + 1; *p; p++) {
++        if (*p == '/') { *p = '\0'; mkdir(tmp, 0755); *p = '/'; }
++    }
++    if (mkdir(tmp, 0755) != 0 && errno != EEXIST) { return false; }
++    char probe[SYS_MAX_PATH];
++    snprintf(probe, sizeof(probe), "%s/.write_test", dir);
++    FILE *f = fopen(probe, "w");
++    if (!f) { return false; }
++    fclose(f);
++    unlink(probe);
++    return true;
++}
++
++// Save data, config, mods and the copied ROM live outside the app folder so
++// they survive app updates. The first writable place wins.
++static const char *webos_user_path(void) {
++    static char path[SYS_MAX_PATH] = { 0 };
++    if ('\0' != path[0]) { return path; }
++
++    const char *env = getenv("SM64COOPDX_SAVEPATH");
++    if (env && env[0] && webos_dir_is_writable(env)) {
++        snprintf(path, sizeof(path), "%s", env);
++        return path;
++    }
++    if (webos_dir_is_writable("/media/internal/sm64coopdx")) {
++        snprintf(path, sizeof(path), "%s", "/media/internal/sm64coopdx");
++        return path;
++    }
++    const char *home = getenv("HOME");
++    if (home && home[0]) {
++        char tmp[SYS_MAX_PATH];
++        snprintf(tmp, sizeof(tmp), "%s/.sm64coopdx", home);
++        if (webos_dir_is_writable(tmp)) {
++            snprintf(path, sizeof(path), "%s", tmp);
++            return path;
++        }
++    }
++    // last resort: next to the executable (lost when the app is reinstalled)
++    char tmp[SYS_MAX_PATH];
++    snprintf(tmp, sizeof(tmp), "%s/userdata", sys_exe_path_dir());
++    webos_dir_is_writable(tmp);
++    snprintf(path, sizeof(path), "%s", tmp);
++    return path;
++}
++#endif
++
+ const char *sys_user_path(void) {
++#ifdef TARGET_WEBOS
++    return webos_user_path();
++#endif
+     static char path[SYS_MAX_PATH] = { 0 };
+     if ('\0' != path[0]) { return path; }
+ 
+diff --git a/src/pc/rom_checker.cpp b/src/pc/rom_checker.cpp
+index 345bd09..0f8d047 100644
+--- a/src/pc/rom_checker.cpp
++++ b/src/pc/rom_checker.cpp
+@@ -79,7 +79,14 @@ static bool is_rom_valid(const std::string romPath) {
+ }
+ 
+ inline static bool scan_path_for_rom(const char *dir) {
++#ifdef TARGET_WEBOS
++    // folders on the TV or on a USB stick may be missing or unreadable
++    std::error_code ec;
++    if (!dir || !std::filesystem::is_directory(dir, ec)) { return false; }
++    for (const auto &entry: std::filesystem::directory_iterator(dir, ec)) {
++#else
+     for (const auto &entry: std::filesystem::directory_iterator(dir)) {
++#endif
+         std::string path = entry.path().generic_string();
+         if (path_ends_with(path.c_str(), ".z64")) {
+             if (is_rom_valid(path)) { return true; }
+@@ -93,9 +100,40 @@ void legacy_folder_handler(void) {
+     rename_tmp_folder();
+ }
+ 
++#ifdef TARGET_WEBOS
++// Extra places to look for the user's own ROM on an LG TV: the TV's internal
++// storage and the top level (or an "sm64coopdx" folder) of each USB drive.
++static bool webos_scan_extra_paths(void) {
++    static const char *sFixed[] = {
++        "/media/internal", "/media/internal/sm64coopdx", "/media/internal/downloads", NULL
++    };
++    for (int i = 0; sFixed[i] != NULL; i++) {
++        if (scan_path_for_rom(sFixed[i])) { return true; }
++    }
++    std::error_code ec;
++    if (!std::filesystem::is_directory("/tmp/usb", ec)) { return false; }
++    for (const auto &dev: std::filesystem::directory_iterator("/tmp/usb", ec)) {
++        std::error_code ec2;
++        if (!dev.is_directory(ec2)) { continue; }
++        for (const auto &part: std::filesystem::directory_iterator(dev.path(), ec2)) {
++            std::error_code ec3;
++            if (!part.is_directory(ec3)) { continue; }
++            std::string root = part.path().generic_string();
++            if (scan_path_for_rom(root.c_str())) { return true; }
++            std::string sub = root + "/sm64coopdx";
++            if (scan_path_for_rom(sub.c_str())) { return true; }
++        }
++    }
++    return false;
++}
++#endif
++
+ bool main_rom_handler(void) {
+     if (scan_path_for_rom(fs_get_write_path(""))) { return true; }
+     scan_path_for_rom(sys_exe_path_dir());
++#ifdef TARGET_WEBOS
++    if (!gRomIsValid) { webos_scan_extra_paths(); }
++#endif
+     return gRomIsValid;
+ }
+ 
+diff --git a/src/pc/update_checker.c b/src/pc/update_checker.c
+index 0cefcb6..ffb15ff 100644
+--- a/src/pc/update_checker.c
++++ b/src/pc/update_checker.c
+@@ -2,7 +2,7 @@
+ #if defined(_WIN32)
+ #include <windows.h>
+ #include <wininet.h>
+-#else
++#elif !defined(TARGET_WEBOS)
+ #include <curl/curl.h>
+ #endif
+ 
+@@ -103,6 +103,9 @@ void parse_version(const char *data) {
+ // function to download a text file from the internet
+ void get_version_remote(void) {
+     sRemoteVersionStr[0] = '\0';
++#ifdef TARGET_WEBOS
++    return;
++#else
+ 
+ #if defined(_WIN32)
+     char buffer[0xFF] = { 0 };
+@@ -176,9 +179,14 @@ void get_version_remote(void) {
+ #if !(defined(_WIN32) || defined(_WIN64))
+     free(buffer);
+ #endif
++#endif // TARGET_WEBOS
+ }
+ 
+ void check_for_updates(void) {
++#ifdef TARGET_WEBOS
++    // webOS build ships without libcurl; skip the online version check
++    return;
++#endif
+     LOADING_SCREEN_MUTEX(loading_screen_set_segment_text("Checking For Updates"));
+ 
+     get_version_remote();
