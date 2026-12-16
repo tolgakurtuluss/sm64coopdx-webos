@@ -52,7 +52,7 @@ scripts/build.sh            # downloads the SDK and pinned sources, builds, pack
 ls dist/                    # com.tk.sm64coopdx_<version>_arm.ipk
 ```
 
-Needs a Linux x86_64 host with `git curl make python3 gcc hexdump ar tar`.
+Needs a Linux x86_64 host with `git curl make python3 gcc hexdump tar node npm`.
 Pinned upstream versions are at the top of `scripts/build.sh`; the source
 changes are in `patches/sm64coopdx-webos.patch`.
 
@@ -60,7 +60,7 @@ changes are in `patches/sm64coopdx-webos.patch`.
 
 - `patches/` – changes to sm64coopdx (`TARGET_WEBOS=1` make target)
 - `scripts/build-deps.sh` – Lua, libjuice, CoopNet for armv7 softfp
-- `scripts/make-ipk.sh` – stages the app and writes the `.ipk` (refuses ROM files)
+- `scripts/make-ipk.sh` – stages the app and packs it with LG's `ares-package` (refuses ROM files)
 - `webos/` – `appinfo.json` and icons
 
 ## Credits
