@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index 9405b2b..0348300 100644
+index 9405b2b..a4586ce 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -35,6 +35,8 @@ TARGET_RPI ?= 0
@@ -96,13 +96,14 @@ index 9405b2b..0348300 100644
    LDFLAGS += -latomic
  endif
  
-@@ -1024,6 +1053,11 @@ ifeq ($(LUA_UNSAFE),1)
+@@ -1024,6 +1053,12 @@ ifeq ($(LUA_UNSAFE),1)
  endif
  
  # Check for rpi option
 +ifeq ($(TARGET_WEBOS),1)
 +  CC_CHECK_CFLAGS += -DTARGET_WEBOS
-+  CFLAGS += -DTARGET_WEBOS
++  # unwind tables let the crash handler walk the stack on ARM
++  CFLAGS += -DTARGET_WEBOS -funwind-tables
 +endif
 +
  ifeq ($(TARGET_RPI),1)
@@ -147,6 +148,89 @@ index 29f48ea..59e9c20 100644
 +        if (SDL_RUMBLE_AVAILABLE() && SDL_GameControllerHasRumble(sdl_cntrl) == SDL_TRUE) {
              SDL_GameControllerRumble(sdl_cntrl, 0, 0, 0);
          }
+ #endif
+diff --git a/src/pc/crash_handler.c b/src/pc/crash_handler.c
+index 7f5f519..ace1327 100644
+--- a/src/pc/crash_handler.c
++++ b/src/pc/crash_handler.c
+@@ -293,12 +293,55 @@ static void crash_handler_add_info_int(CrashHandlerText** pTextP, f32 x, f32 y,
+     *pTextP = pText;
+ }
+ 
++#if defined(TARGET_WEBOS) && defined(__arm__)
++#include "pc/platform.h"
++// Writes crash.txt next to the save files, so a crash on the TV can be read over SSH.
++static void webos_write_crash_log(int signalNum, siginfo_t *info, ucontext_t *context) {
++    char path[512];
++    snprintf(path, sizeof(path), "%s/crash.txt", sys_user_path());
++    FILE *f = fopen(path, "w");
++    if (f == NULL) { return; }
++    fprintf(f, "sm64coopdx webOS crash\nsignal %d code %d addr %p\n", signalNum,
++            info ? info->si_code : -1, info ? info->si_addr : NULL);
++    if (context != NULL) {
++        mcontext_t *m = &context->uc_mcontext;
++        fprintf(f, "pc %08lx lr %08lx sp %08lx cpsr %08lx fault %08lx\n",
++                m->arm_pc, m->arm_lr, m->arm_sp, m->arm_cpsr, m->fault_address);
++        fprintf(f, "r0 %08lx r1 %08lx r2 %08lx r3 %08lx r4 %08lx r5 %08lx r6 %08lx r7 %08lx\n",
++                m->arm_r0, m->arm_r1, m->arm_r2, m->arm_r3, m->arm_r4, m->arm_r5, m->arm_r6, m->arm_r7);
++        fprintf(f, "r8 %08lx r9 %08lx r10 %08lx fp %08lx ip %08lx\n",
++                m->arm_r8, m->arm_r9, m->arm_r10, m->arm_fp, m->arm_ip);
++        // raw stack words: return addresses can be found here even without unwind info
++        unsigned long *sp = (unsigned long *) m->arm_sp;
++        fprintf(f, "stack:\n");
++        for (int i = 0; i < 256; i++) {
++            fprintf(f, "%08lx%c", sp[i], (i % 8 == 7) ? '\n' : ' ');
++        }
++    }
++    void *trace[32];
++    int n = backtrace(trace, 32);
++    fprintf(f, "backtrace (%d):\n", n);
++    for (int i = 0; i < n; i++) { fprintf(f, "  %p\n", trace[i]); }
++    FILE *maps = fopen("/proc/self/maps", "r");
++    if (maps != NULL) {
++        char line[512];
++        fprintf(f, "maps:\n");
++        while (fgets(line, sizeof(line), maps)) { fputs(line, f); }
++        fclose(maps);
++    }
++    fclose(f);
++}
++#endif
++
+ #ifdef _WIN32
+ static CRASH_HANDLER_TYPE crash_handler(EXCEPTION_POINTERS *ExceptionInfo) {
+ #elif __linux__
+ static void crash_handler(const int signalNum, siginfo_t *info, UNUSED ucontext_t *context) {
+ #endif
+     printf("Game crashed! preparing crash screen...\n");
++#if defined(TARGET_WEBOS) && defined(__arm__)
++    webos_write_crash_log(signalNum, info, context);
++#endif
+     memset(sCrashHandlerText, 0, sizeof(sCrashHandlerText));
+     CrashHandlerText *pText = &sCrashHandlerText[0];
+     gDjuiDisabled = true;
+@@ -449,6 +492,22 @@ static void crash_handler(const int signalNum, siginfo_t *info, UNUSED ucontext_
+     } else {
+         crash_handler_set_text(8, 30, 0x80, 0x80, 0x80, "%s", "Unable to access the registers.");
+     }
++#elif defined(__linux__) && defined(__arm__)
++    if (context != NULL) {
++        crash_handler_set_text( 8, 30, 0xFF, 0xFF, 0xFF,   "PC: 0x%08lX", (unsigned long) context->uc_mcontext.arm_pc);
++        crash_handler_set_text(-1, 30, 0xFF, 0xFF, 0xFF, "  LR: 0x%08lX", (unsigned long) context->uc_mcontext.arm_lr);
++        crash_handler_set_text(-1, 30, 0xFF, 0xFF, 0xFF, "  SP: 0x%08lX", (unsigned long) context->uc_mcontext.arm_sp);
++        crash_handler_set_text( 8, 38, 0xFF, 0xFF, 0xFF,   "R0: 0x%08lX", (unsigned long) context->uc_mcontext.arm_r0);
++        crash_handler_set_text(-1, 38, 0xFF, 0xFF, 0xFF, "  R1: 0x%08lX", (unsigned long) context->uc_mcontext.arm_r1);
++        crash_handler_set_text(-1, 38, 0xFF, 0xFF, 0xFF, "  R2: 0x%08lX", (unsigned long) context->uc_mcontext.arm_r2);
++        crash_handler_set_text( 8, 46, 0xFF, 0xFF, 0xFF,   "R3: 0x%08lX", (unsigned long) context->uc_mcontext.arm_r3);
++        crash_handler_set_text(-1, 46, 0xFF, 0xFF, 0xFF, "  R4: 0x%08lX", (unsigned long) context->uc_mcontext.arm_r4);
++        crash_handler_set_text(-1, 46, 0xFF, 0xFF, 0xFF, "  FP: 0x%08lX", (unsigned long) context->uc_mcontext.arm_fp);
++        crash_handler_set_text( 8, 54, 0xFF, 0xFF, 0xFF,   "IP: 0x%08lX", (unsigned long) context->uc_mcontext.arm_ip);
++        crash_handler_set_text(-1, 54, 0xFF, 0xFF, 0xFF, "  CPSR: 0x%08lX", (unsigned long) context->uc_mcontext.arm_cpsr);
++    } else {
++        crash_handler_set_text(8, 30, 0x80, 0x80, 0x80, "%s", "Unable to access the registers.");
++    }
+ #else
+     crash_handler_set_text(8, 30, 0x80, 0x80, 0x80, "%s", "Cannot access the registers on this system.");
  #endif
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
 index ff35d03..ba49aea 100644
@@ -295,6 +379,30 @@ index abefd82..16586f6 100644
      }
 +#endif
  }
+diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
+index 0d4f9f7..c8a9669 100644
+--- a/src/pc/pc_main.c
++++ b/src/pc/pc_main.c
+@@ -526,6 +526,19 @@ int main(int argc, char *argv[]) {
+     fs_init(gCLIOpts.savePath[0] ? gCLIOpts.savePath : sys_user_path());
+ #endif
+ 
++#ifdef TARGET_WEBOS
++    // webOS starts the app with no console: keep a log next to the save files
++    {
++        char logPath[SYS_MAX_PATH];
++        snprintf(logPath, sizeof(logPath), "%s/sm64coopdx.log", sys_user_path());
++        if (freopen(logPath, "w", stdout) != NULL) {
++            setvbuf(stdout, NULL, _IOLBF, 0);
++            dup2(fileno(stdout), fileno(stderr));
++        }
++        printf("sm64coopdx webOS start, user path %s\n", sys_user_path());
++    }
++#endif
++
+     configfile_load();
+ 
+     legacy_folder_handler();
 diff --git a/src/pc/platform.c b/src/pc/platform.c
 index 2eba403..c255c6b 100644
 --- a/src/pc/platform.c
