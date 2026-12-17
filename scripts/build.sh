@@ -60,6 +60,8 @@ SDK="$SDK" SRC="$WORK/src" OUT="$WORK/deps" "$ROOT/scripts/build-deps.sh" >/dev/
 echo "==> patch + build sm64coopdx"
 cd "$WORK/src/sm64coopdx"
 git apply "$ROOT/patches/sm64coopdx-webos.patch"
+# the Makefile copies mods/ only when the folder is missing, so refresh it
+rm -rf build/us_pc/mods
 # Host tools (built with the host gcc) must not see the cross compiler env,
 # so only PATH is changed here and CROSS selects the target compiler.
 PATH="$WORK/bin:$SDK/bin:$PATH" make TARGET_WEBOS=1 WEBOS_DEPS="$WORK/deps/lib" -j"$JOBS"

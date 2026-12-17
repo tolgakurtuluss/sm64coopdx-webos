@@ -132,6 +132,207 @@ index 9405b2b..7866cd9 100644
  
  $(SOUND_BIN_DIR)/sequences_header: $(SOUND_BIN_DIR)/sequences.bin
  	@true
+diff --git a/autogen/lua_definitions/functions.lua b/autogen/lua_definitions/functions.lua
+index 96a69fe..e908f2d 100644
+--- a/autogen/lua_definitions/functions.lua
++++ b/autogen/lua_definitions/functions.lua
+@@ -12385,6 +12385,12 @@ function get_os_name()
+     -- ...
+ end
+ 
++--- @return string
++--- Gets a one-line summary of the LG webOS TV the game runs on (webOS release, model, memory, SDL version and performance tier). Returns an empty string on every other platform
++function get_webos_info()
++    -- ...
++end
++
+ --- @return GraphNodeRoot
+ --- Gets the current root node being processed
+ function geo_get_current_root()
+diff --git a/docs/lua/functions-7.md b/docs/lua/functions-7.md
+index 9e5b81a..794e2c9 100644
+--- a/docs/lua/functions-7.md
++++ b/docs/lua/functions-7.md
+@@ -3871,6 +3871,27 @@ Gets the name of the operating system the game is running on
+ 
+ <br />
+ 
++## [get_webos_info](#get_webos_info)
++
++### Description
++Gets a one-line summary of the LG webOS TV the game runs on (webOS release, model, memory, SDL version and performance tier). Returns an empty string on every other platform
++
++### Lua Example
++`local stringValue = get_webos_info()`
++
++### Parameters
++- None
++
++### Returns
++- `string`
++
++### C Prototype
++`const char* get_webos_info(void);`
++
++[:arrow_up_small:](#)
++
++<br />
++
+ ## [geo_get_current_root](#geo_get_current_root)
+ 
+ ### Description
+diff --git a/docs/lua/functions.md b/docs/lua/functions.md
+index 76c93fc..e81aa30 100644
+--- a/docs/lua/functions.md
++++ b/docs/lua/functions.md
+@@ -2107,6 +2107,7 @@
+    - [set_window_title](functions-7.md#set_window_title)
+    - [reset_window_title](functions-7.md#reset_window_title)
+    - [get_os_name](functions-7.md#get_os_name)
++   - [get_webos_info](functions-7.md#get_webos_info)
+    - [geo_get_current_root](functions-7.md#geo_get_current_root)
+    - [geo_get_current_master_list](functions-7.md#geo_get_current_master_list)
+    - [geo_get_current_perspective](functions-7.md#geo_get_current_perspective)
+diff --git a/mods/webos-tv.lua b/mods/webos-tv.lua
+new file mode 100644
+index 0000000..cf2ad47
+--- /dev/null
++++ b/mods/webos-tv.lua
+@@ -0,0 +1,134 @@
++-- name: webOS TV
++-- description: Helpers for playing on an LG webOS TV.\n\nShows a controls card for gamepads and the TV remote, an optional FPS meter, and what the game knows about the TV (Mods > webOS TV, or type /tv in chat).\n\nOnly active on the webOS build; other players' games ignore it.
++
++-- localize functions to improve performance
++local djui_hud_set_resolution, djui_hud_set_font, djui_hud_set_color, djui_hud_render_rect, djui_hud_print_text, djui_hud_measure_text, djui_hud_get_screen_width, djui_hud_get_screen_height, djui_hud_is_pause_menu_created, get_time, mod_storage_load_bool, mod_storage_save_bool, djui_chat_message_create =
++      djui_hud_set_resolution, djui_hud_set_font, djui_hud_set_color, djui_hud_render_rect, djui_hud_print_text, djui_hud_measure_text, djui_hud_get_screen_width, djui_hud_get_screen_height, djui_hud_is_pause_menu_created, get_time, mod_storage_load_bool, mod_storage_save_bool, djui_chat_message_create
++
++local ON_WEBOS = get_os_name() == "webOS"
++
++-- what the game knows about the TV; get_webos_info only exists in the webOS build
++local function tv_info()
++    if get_webos_info ~= nil then
++        local info = get_webos_info()
++        if info ~= nil and info ~= "" then return info end
++    end
++    return "Not running on a webOS TV (" .. get_os_name() .. ")"
++end
++
++local CONTROLS = {
++    "Gamepad",
++    "  Left stick: move      A: jump      B: punch",
++    "  Right stick or C buttons: camera",
++    "  ZL / L2: crouch      Start: pause",
++    "TV remote",
++    "  Arrows and OK: menus      Back: pause and go back",
++    "  A gamepad is needed to move Mario",
++}
++
++local sShowAtStart = mod_storage_load_bool("show_at_start", true)
++local sShowFps = mod_storage_load_bool("show_fps", false)
++
++local sCardUntil = 0     -- get_time() second the controls card hides at
++local sShownOnce = false
++
++-- FPS: count HUD frames in each whole second of get_time()
++local sFpsSecond = 0
++local sFpsFrames = 0
++local sFps = 0
++
++local function show_card(seconds)
++    sCardUntil = get_time() + seconds
++end
++
++local function render_card(sw, sh)
++    djui_hud_set_font(FONT_NORMAL)
++    local scale = 1
++    local lineH = 32 * scale
++    local width = 0
++    for _, line in ipairs(CONTROLS) do
++        local w = djui_hud_measure_text(line) * scale
++        if w > width then width = w end
++    end
++    local pad = 18
++    local boxW = width + pad * 2
++    local boxH = #CONTROLS * lineH + pad * 2
++    -- keep it inside the TV's safe area (5% margin) in the top-left corner
++    local x = sw * 0.05
++    local y = sh * 0.05
++
++    djui_hud_set_color(0, 0, 0, 170)
++    djui_hud_render_rect(x, y, boxW, boxH)
++    for i, line in ipairs(CONTROLS) do
++        if line:sub(1, 1) ~= " " then
++            djui_hud_set_color(255, 220, 90, 255)
++        else
++            djui_hud_set_color(255, 255, 255, 255)
++        end
++        djui_hud_print_text(line, x + pad, y + pad + (i - 1) * lineH, scale)
++    end
++end
++
++local function render_fps(sw, sh)
++    djui_hud_set_font(FONT_NORMAL)
++    local text = tostring(sFps) .. " FPS"
++    local w = djui_hud_measure_text(text)
++    local x = sw * 0.95 - w - 12
++    local y = sh * 0.05
++    djui_hud_set_color(0, 0, 0, 150)
++    djui_hud_render_rect(x - 8, y - 4, w + 16, 40)
++    djui_hud_set_color(255, 255, 255, 255)
++    djui_hud_print_text(text, x, y, 1)
++end
++
++local function on_hud_render()
++    if not ON_WEBOS then return end
++
++    local now = get_time()
++    if now ~= sFpsSecond then
++        sFps = sFpsFrames
++        sFpsFrames = 0
++        sFpsSecond = now
++    end
++    sFpsFrames = sFpsFrames + 1
++
++    djui_hud_set_resolution(RESOLUTION_DJUI)
++    local sw = djui_hud_get_screen_width()
++    local sh = djui_hud_get_screen_height()
++
++    if now < sCardUntil and not djui_hud_is_pause_menu_created() then
++        render_card(sw, sh)
++    end
++    if sShowFps then
++        render_fps(sw, sh)
++    end
++end
++
++local function on_level_init()
++    if not ON_WEBOS or sShownOnce then return end
++    sShownOnce = true
++    if sShowAtStart then show_card(12) end
++end
++
++local function on_tv_command(msg)
++    djui_chat_message_create("\\#ffdc5a\\TV: \\#ffffff\\" .. tv_info())
++    if ON_WEBOS then show_card(12) end
++    return true
++end
++
++hook_event(HOOK_ON_HUD_RENDER, on_hud_render)
++hook_event(HOOK_ON_LEVEL_INIT, on_level_init)
++hook_chat_command("tv", "Shows what the game knows about this TV and the controls", on_tv_command)
++
++hook_mod_menu_text(tv_info())
++hook_mod_menu_button("Show controls", function(_)
++    show_card(12)
++end)
++hook_mod_menu_checkbox("Controls card at start", sShowAtStart, function(_, value)
++    sShowAtStart = value
++    mod_storage_save_bool("show_at_start", value)
++end)
++hook_mod_menu_checkbox("FPS meter", sShowFps, function(_, value)
++    sShowFps = value
++    mod_storage_save_bool("show_fps", value)
++end)
 diff --git a/src/game/memory.c b/src/game/memory.c
 index c4febca..80d0555 100644
 --- a/src/game/memory.c
@@ -180,10 +381,72 @@ index c4febca..80d0555 100644
          if (!node) { return NULL; }
          node->usedSpace = 0;
 diff --git a/src/pc/audio/audio_sdl.c b/src/pc/audio/audio_sdl.c
-index 914a258..954f9c0 100644
+index 914a258..8798429 100644
 --- a/src/pc/audio/audio_sdl.c
 +++ b/src/pc/audio/audio_sdl.c
-@@ -17,7 +17,12 @@ static bool audio_sdl_init(void) {
+@@ -1,4 +1,6 @@
+ #include <stdio.h>
++#include <string.h>
++#include <stdbool.h>
+ 
+ #include <SDL2/SDL.h>
+ 
+@@ -6,6 +8,54 @@
+ 
+ static SDL_AudioDeviceID dev;
+ 
++#ifdef TARGET_WEBOS
++// SDL_QueueAudio and SDL_GetQueuedAudioSize arrived in SDL 2.0.4. webOS 1.x-3.4
++// TVs ship SDL 2.0.0-2.0.2, so they are weak here and an audio callback with a
++// small ring buffer takes their place when the TV's SDL lacks them.
++#pragma weak SDL_QueueAudio
++#pragma weak SDL_GetQueuedAudioSize
++#define AUDIO_RING_SIZE (32768 * 4)
++static bool sUseCallback = false;
++static uint8_t sRing[AUDIO_RING_SIZE];
++static size_t sRingRead = 0, sRingFill = 0;
++
++static void audio_sdl_callback(void *userdata, Uint8 *stream, int len) {
++    (void)userdata;
++    size_t want = (size_t)len;
++    size_t got = 0;
++    while (got < want && sRingFill > 0) {
++        size_t chunk = AUDIO_RING_SIZE - sRingRead;
++        if (chunk > sRingFill) { chunk = sRingFill; }
++        if (chunk > want - got) { chunk = want - got; }
++        memcpy(stream + got, sRing + sRingRead, chunk);
++        sRingRead = (sRingRead + chunk) % AUDIO_RING_SIZE;
++        sRingFill -= chunk;
++        got += chunk;
++    }
++    if (got < want) { memset(stream + got, 0, want - got); }
++}
++
++static void ring_push(const uint8_t *buf, size_t len) {
++    SDL_LockAudioDevice(dev);
++    size_t space = AUDIO_RING_SIZE - sRingFill;
++    if (len > space) { len = space - (space % 4); }
++    size_t write = (sRingRead + sRingFill) % AUDIO_RING_SIZE;
++    size_t first = AUDIO_RING_SIZE - write;
++    if (first > len) { first = len; }
++    memcpy(sRing + write, buf, first);
++    memcpy(sRing, buf + first, len - first);
++    sRingFill += len;
++    SDL_UnlockAudioDevice(dev);
++}
++
++static size_t ring_fill(void) {
++    SDL_LockAudioDevice(dev);
++    size_t fill = sRingFill;
++    SDL_UnlockAudioDevice(dev);
++    return fill;
++}
++#endif
++
+ static bool audio_sdl_init(void) {
+     if (SDL_Init(SDL_INIT_AUDIO) != 0) {
+         fprintf(stderr, "SDL init error: %s\n", SDL_GetError());
+@@ -17,8 +67,20 @@ static bool audio_sdl_init(void) {
      want.freq = 32000;
      want.format = AUDIO_S16SYS;
      want.channels = 2;
@@ -194,9 +457,24 @@ index 914a258..954f9c0 100644
      want.samples = 512;
 +#endif
      want.callback = NULL;
++#ifdef TARGET_WEBOS
++    sUseCallback = (SDL_QueueAudio == NULL || SDL_GetQueuedAudioSize == NULL);
++    if (sUseCallback) {
++        printf("webOS: this TV's SDL has no audio queue, using callback audio\n");
++        want.callback = audio_sdl_callback;
++    }
++#endif
      dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
      if (dev == 0) {
-@@ -33,11 +38,20 @@ static int audio_sdl_buffered(void) {
+         fprintf(stderr, "SDL_OpenAudio error: %s\n", SDL_GetError());
+@@ -29,16 +91,31 @@ static bool audio_sdl_init(void) {
+ }
+ 
+ static int audio_sdl_buffered(void) {
++#ifdef TARGET_WEBOS
++    if (sUseCallback) { return (int)(ring_fill() / 4); }
++#endif
+     return SDL_GetQueuedAudioSize(dev) / 4;
  }
  
  static int audio_sdl_get_desired_buffered(void) {
@@ -215,25 +493,39 @@ index 914a258..954f9c0 100644
      if (audio_sdl_buffered() < 6000) {
 +#endif
          // Don't fill the audio buffer too much in case this happens
++#ifdef TARGET_WEBOS
++        if (sUseCallback) { ring_push(buf, len); return; }
++#endif
          SDL_QueueAudio(dev, buf, len);
      }
+ }
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 2088913..9180224 100644
+index 2088913..9e5b0a3 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
-@@ -90,6 +90,11 @@ enum RefreshRateMode configFramerateMode          = RRM_AUTO;
+@@ -8,6 +8,9 @@
+ 
+ #include "platform.h"
+ #include "configfile.h"
++#ifdef TARGET_WEBOS
++#include "webos_info.h"
++#endif
+ #include "cliopts.h"
+ #include "gfx/gfx_screen_config.h"
+ #include "gfx/gfx_window_manager_api.h"
+@@ -90,6 +93,11 @@ enum RefreshRateMode configFramerateMode          = RRM_AUTO;
  unsigned int configFrameLimit                     = 60;
  unsigned int configInterpolationMode              = 1;
  unsigned int configDrawDistance                   = 6;
 +#ifdef TARGET_WEBOS
 +// Bumped when the TV defaults below change, so they are applied once to older config files.
-+#define WEBOS_DEFAULTS_VERSION 1
++#define WEBOS_DEFAULTS_VERSION 2
 +static unsigned int configWebosDefaults           = 0;
 +#endif
  // sound settings
  unsigned int configMasterVolume                   = 80; // 0 - MAX_VOLUME
  unsigned int configMusicVolume                    = MAX_VOLUME;
-@@ -255,6 +260,9 @@ static const struct ConfigOption options[] = {
+@@ -255,6 +263,9 @@ static const struct ConfigOption options[] = {
      {.name = "window_h",                       .type = CONFIG_TYPE_UINT, .uintValue = &configWindow.h},
      {.name = "vsync",                          .type = CONFIG_TYPE_BOOL, .boolValue = &configWindow.vsync},
      {.name = "msaa",                           .type = CONFIG_TYPE_UINT, .uintValue = &configWindow.msaa},
@@ -243,23 +535,35 @@ index 2088913..9180224 100644
      // display settings
      {.name = "graphics_backend",               .type = CONFIG_TYPE_UINT, .uintValue = &configGraphicsBackend},
      {.name = "texture_filtering",              .type = CONFIG_TYPE_UINT, .uintValue = &configFiltering},
-@@ -886,6 +894,23 @@ void configfile_reset_keybinds(bool extra) {
+@@ -886,6 +897,35 @@ void configfile_reset_keybinds(bool extra) {
      }
  }
  
 +#ifdef TARGET_WEBOS
 +// TV chips are far slower than a PC: draw at the game's own 30 Hz instead of
-+// interpolating to 60, use cheaper texture filtering and a finite draw distance.
-+// Applied once; anything the player changes afterwards is kept.
++// interpolating to 60, and pick texture filtering and draw distance from the
++// TV's performance tier (memory and webOS release, see webos_info.c).
++// Each step is applied once; anything the player changes afterwards is kept.
 +static void configfile_apply_webos_defaults(void) {
 +    if (configWebosDefaults >= WEBOS_DEFAULTS_VERSION) { return; }
-+    configFramerateMode = RRM_MANUAL;
-+    configFrameLimit = 30;
-+    configFiltering = 1;
-+    configDrawDistance = 3;
-+    configWindow.msaa = 0;
++    webos_info_init();
++    enum WebOSTier tier = webos_tier();
++    if (configWebosDefaults < 1) {
++        configFramerateMode = RRM_MANUAL;
++        configFrameLimit = 30;
++        configWindow.msaa = 0;
++        switch (tier) {
++            case WEBOS_TIER_LOW:  configFiltering = 0; configDrawDistance = 1; break; // nearest, 1x
++            case WEBOS_TIER_MID:  configFiltering = 1; configDrawDistance = 2; break; // linear, 1.5x
++            case WEBOS_TIER_HIGH: configFiltering = 1; configDrawDistance = 3; break; // linear, 3x
++        }
++        printf("webOS: applied %s-tier TV defaults\n", webos_tier_name(tier));
++    }
++    if (configWebosDefaults < 2) {
++        // the built-in webOS TV mod (controls help, FPS meter); it can be turned off in Mods
++        enable_mod(strdup("webos-tv.lua"));
++    }
 +    configWebosDefaults = WEBOS_DEFAULTS_VERSION;
-+    printf("webOS: applied TV performance defaults v%d\n", WEBOS_DEFAULTS_VERSION);
 +    configfile_save(configfile_name());
 +}
 +#endif
@@ -267,7 +571,7 @@ index 2088913..9180224 100644
  void configfile_load(void) {
      bool configReadError = false;
  #ifdef DEVELOPMENT
-@@ -898,6 +923,9 @@ void configfile_load(void) {
+@@ -898,6 +938,9 @@ void configfile_load(void) {
          configfile_save(configfile_backup_name());
      }
  #endif
@@ -278,10 +582,18 @@ index 2088913..9180224 100644
  
  static void configfile_save_option(FILE *file, const struct ConfigOption *option, bool isSecret) {
 diff --git a/src/pc/controller/controller_sdl.c b/src/pc/controller/controller_sdl.c
-index 29f48ea..59e9c20 100644
+index 29f48ea..5aa4355 100644
 --- a/src/pc/controller/controller_sdl.c
 +++ b/src/pc/controller/controller_sdl.c
-@@ -27,6 +27,17 @@
+@@ -1,6 +1,7 @@
+ #include <stdio.h>
+ #include <stdint.h>
+ #include <stdbool.h>
++#include <string.h>
+ #include <math.h>
+ 
+ #if defined(_WIN32)
+@@ -27,6 +28,62 @@
  #include "pc/djui/djui_panel_pause.h"
  #include "pc/djui/djui_hud_utils.h"
  
@@ -292,6 +604,51 @@ index 29f48ea..59e9c20 100644
 +#pragma weak SDL_GameControllerRumble
 +#pragma weak SDL_GameControllerHasRumble
 +#define SDL_RUMBLE_AVAILABLE() (SDL_GameControllerRumble != NULL && SDL_GameControllerHasRumble != NULL)
++// SDL 2.0.2+ (webOS 1.x ships 2.0.0)
++#pragma weak SDL_GameControllerAddMappingsFromRW
++
++// Adds mappings one line at a time, for SDLs without SDL_GameControllerAddMappingsFromRW.
++static int webos_add_mappings_from_text(const char *data, size_t size) {
++    int count = 0;
++    char line[1024];
++    size_t pos = 0;
++    while (pos < size) {
++        size_t len = 0;
++        while (pos < size && data[pos] != '\n' && data[pos] != '\r') {
++            if (len + 1 < sizeof(line)) { line[len++] = data[pos]; }
++            pos++;
++        }
++        while (pos < size && (data[pos] == '\n' || data[pos] == '\r')) { pos++; }
++        line[len] = '\0';
++        if (len == 0 || line[0] == '#') { continue; }
++        // only lines for Linux, or with no platform, apply to the TV
++        if (strstr(line, "platform:") && !strstr(line, "platform:Linux")) { continue; }
++        if (SDL_GameControllerAddMapping(line) >= 0) { count++; }
++    }
++    return count;
++}
++
++// LG's network input service and the remote can show up as gamepads with
++// these USB ids (9998:9998 and 9999:9999, which one depends on the webOS
++// release). They are kept last, so a real gamepad becomes player 1.
++static bool webos_is_virtual_pad(int index) {
++    SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(index);
++    // Linux joystick GUIDs carry the vendor id in bytes 4-5 and product id in 8-9
++    uint16_t vendor = (uint16_t)(guid.data[4] | (guid.data[5] << 8));
++    uint16_t product = (uint16_t)(guid.data[8] | (guid.data[9] << 8));
++    return (vendor == 0x270E && product == 0x270E) || (vendor == 0x270F && product == 0x270F);
++}
++
++// With the default gamepad setting (the first one), pick the first real gamepad.
++static int webos_pick_gamepad(int configured) {
++    if (configured != 0) { return configured; }
++    int count = SDL_NumJoysticks();
++    for (int i = 0; i < count; i++) {
++        if (!webos_is_virtual_pad(i)) { return i; }
++    }
++    return 0;
++}
++static int sWebosJoyCount = -1;
 +#else
 +#define SDL_RUMBLE_AVAILABLE() (true)
 +#endif
@@ -299,7 +656,66 @@ index 29f48ea..59e9c20 100644
  #define MAX_JOYBINDS 32
  #define MAX_MOUSEBUTTONS 8 // arbitrary
  #define MAX_JOYBUTTONS 32  // arbitrary; includes virtual keys for triggers
-@@ -351,7 +362,7 @@ static void controller_sdl_rumble_play(f32 strength, f32 length) {
+@@ -132,7 +189,17 @@ static void controller_sdl_init(void) {
+     if (gcdata && gcsize) {
+         SDL_RWops *rw = SDL_RWFromConstMem(gcdata, gcsize);
+         if (rw) {
++#ifdef TARGET_WEBOS
++            int nummaps;
++            if (SDL_GameControllerAddMappingsFromRW) {
++                nummaps = SDL_GameControllerAddMappingsFromRW(rw, SDL_TRUE);
++            } else {
++                rw->close(rw); // SDL_RWclose is only a macro before SDL 2.0.10
++                nummaps = webos_add_mappings_from_text((const char *)gcdata, (size_t)gcsize);
++            }
++#else
+             int nummaps = SDL_GameControllerAddMappingsFromRW(rw, SDL_TRUE);
++#endif
+             if (nummaps >= 0)
+                 printf("loaded %d controller mappings from 'gamecontrollerdb.txt'\n", nummaps);
+         }
+@@ -251,20 +318,35 @@ static void controller_sdl_read(OSContPad *pad) {
+         sdl_haptic = NULL;
+     }
+ 
+-    if ((!sdl_cntrl && !sdl_joystick) || last_gamepad != configGamepadNumber) {
++#ifdef TARGET_WEBOS
++    // pick again when a gamepad is plugged in or removed
++    int joyCount = SDL_NumJoysticks();
++    bool joysChanged = (joyCount != sWebosJoyCount);
++    sWebosJoyCount = joyCount;
++    int gamepadIndex = webos_pick_gamepad((int)configGamepadNumber);
++#else
++    bool joysChanged = false;
++    int gamepadIndex = (int)configGamepadNumber;
++#endif
++    if ((!sdl_cntrl && !sdl_joystick) || last_gamepad != configGamepadNumber || joysChanged) {
+         if (sdl_haptic) { SDL_HapticClose(sdl_haptic); sdl_haptic = NULL; }
+         if (sdl_cntrl) { SDL_GameControllerClose(sdl_cntrl); sdl_cntrl = NULL; }
+         if (sdl_joystick) { SDL_JoystickClose(sdl_joystick); sdl_joystick = NULL; }
+         last_gamepad = configGamepadNumber;
+-        if (SDL_IsGameController(configGamepadNumber)) {
+-            sdl_cntrl = SDL_GameControllerOpen(configGamepadNumber);
++        if (SDL_IsGameController(gamepadIndex)) {
++            sdl_cntrl = SDL_GameControllerOpen(gamepadIndex);
+             if (sdl_cntrl != NULL) {
+-                sdl_haptic = controller_sdl_init_haptics(configGamepadNumber);
++                sdl_haptic = controller_sdl_init_haptics(gamepadIndex);
+             }
+         } else {
+-            sdl_joystick = SDL_JoystickOpen(configGamepadNumber);
++            sdl_joystick = SDL_JoystickOpen(gamepadIndex);
+             if (!sdl_joystick) { return; }
+         }
++#ifdef TARGET_WEBOS
++        if (joysChanged && joyCount > 0) {
++            printf("webOS: %d gamepad(s), using #%d %s\n", joyCount, gamepadIndex, SDL_JoystickNameForIndex(gamepadIndex) ? SDL_JoystickNameForIndex(gamepadIndex) : "");
++        }
++#endif
+     }
+ 
+     int16_t leftx = 0, lefty = 0, rightx = 0, righty = 0;
+@@ -351,7 +433,7 @@ static void controller_sdl_rumble_play(f32 strength, f32 length) {
      } else {
  #if SDL_VERSION_ATLEAST(2,0,18)
          uint16_t scaled_strength = strength * pow(2, 16) - 1;
@@ -308,7 +724,7 @@ index 29f48ea..59e9c20 100644
              SDL_GameControllerRumble(sdl_cntrl, scaled_strength, scaled_strength, (u32)(length * 1000.0f));
          }
  #endif
-@@ -363,7 +374,7 @@ static void controller_sdl_rumble_stop(void) {
+@@ -363,7 +445,7 @@ static void controller_sdl_rumble_stop(void) {
          SDL_HapticRumbleStop(sdl_haptic);
      } else {
  #if SDL_VERSION_ATLEAST(2,0,18)
@@ -497,7 +913,7 @@ index ff35d03..b617605 100644
      glDepthFunc(GL_LEQUAL);
      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 diff --git a/src/pc/gfx/gfx_sdl.c b/src/pc/gfx/gfx_sdl.c
-index be965e8..d4e1eb8 100644
+index be965e8..a9af4be 100644
 --- a/src/pc/gfx/gfx_sdl.c
 +++ b/src/pc/gfx/gfx_sdl.c
 @@ -72,6 +72,11 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
@@ -524,7 +940,17 @@ index be965e8..d4e1eb8 100644
      if (configWindow.exiting_fullscreen) {
          configWindow.exiting_fullscreen = false;
          SDL_ShowCursor(0);
-@@ -116,8 +126,17 @@ static void gfx_sdl_init(const char *window_title) {
+@@ -110,14 +120,27 @@ static void gfx_sdl_reset_dimension_and_pos(void) {
+     gfx_sdl_set_vsync(configWindow.vsync);
+ }
+ 
++#ifdef TARGET_WEBOS
++#pragma weak SDL_GL_GetDrawableSize
++#endif
++
+ static void gfx_sdl_init(const char *window_title) {
+ #if defined(_WIN32)
+     SetProcessDPIAware();
  #endif
  
      SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
@@ -542,7 +968,7 @@ index be965e8..d4e1eb8 100644
  
      if (configWindow.msaa > 0) {
          SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-@@ -151,6 +170,14 @@ static void gfx_sdl_init(const char *window_title) {
+@@ -151,6 +174,20 @@ static void gfx_sdl_init(const char *window_title) {
      if (configWindow.fullscreen) {
          SDL_ShowCursor(SDL_DISABLE);
      }
@@ -550,14 +976,20 @@ index be965e8..d4e1eb8 100644
 +    {
 +        int ww = 0, wh = 0, dw = 0, dh = 0;
 +        SDL_GetWindowSize(wnd, &ww, &wh);
-+        SDL_GL_GetDrawableSize(wnd, &dw, &dh);
-+        printf("webOS window %dx%d, drawable %dx%d\n", ww, wh, dw, dh);
++        // SDL_GL_GetDrawableSize is SDL 2.0.1+, older TVs report the window size
++        if (SDL_GL_GetDrawableSize) { SDL_GL_GetDrawableSize(wnd, &dw, &dh); } else { dw = ww; dh = wh; }
++        SDL_DisplayMode mode;
++        if (SDL_GetCurrentDisplayMode(0, &mode) == 0) {
++            printf("webOS display %dx%d@%dHz, window %dx%d, drawable %dx%d\n", mode.w, mode.h, mode.refresh_rate, ww, wh, dw, dh);
++        } else {
++            printf("webOS window %dx%d, drawable %dx%d\n", ww, wh, dw, dh);
++        }
 +    }
 +#endif
  
      controller_bind_init();
  }
-@@ -200,7 +227,20 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
+@@ -200,7 +237,21 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
      if (height) *height = h;
  }
  
@@ -566,7 +998,8 @@ index be965e8..d4e1eb8 100644
 +#define WEBOS_SCANCODE_BACK 482
 +static int webos_map_scancode(int scancode) {
 +    // Remote "Back" acts like Escape (pause menu / back in menus)
-+    if (scancode == WEBOS_SCANCODE_BACK) { return SDL_SCANCODE_ESCAPE; }
++    // (older webOS SDLs report it as AC_BACK)
++    if (scancode == WEBOS_SCANCODE_BACK || scancode == SDL_SCANCODE_AC_BACK) { return SDL_SCANCODE_ESCAPE; }
 +    return scancode;
 +}
 +#endif
@@ -578,7 +1011,7 @@ index be965e8..d4e1eb8 100644
      const Uint8 *state = SDL_GetKeyboardState(NULL);
  
      if ((state[SDL_SCANCODE_LALT] || state[SDL_SCANCODE_RALT]) && state[SDL_SCANCODE_RETURN]) {
-@@ -214,6 +254,9 @@ static void gfx_sdl_onkeydown(int scancode) {
+@@ -214,6 +265,9 @@ static void gfx_sdl_onkeydown(int scancode) {
  }
  
  static void gfx_sdl_onkeyup(int scancode) {
@@ -613,6 +1046,90 @@ index abefd82..16586f6 100644
      }
 +#endif
  }
+diff --git a/src/pc/lua/smlua_functions_autogen.c b/src/pc/lua/smlua_functions_autogen.c
+index bf7cf33..f4ece6d 100644
+--- a/src/pc/lua/smlua_functions_autogen.c
++++ b/src/pc/lua/smlua_functions_autogen.c
+@@ -34857,6 +34857,21 @@ int smlua_func_get_os_name(lua_State* L) {
+     return 1;
+ }
+ 
++int smlua_func_get_webos_info(lua_State* L) {
++    if (L == NULL) { return 0; }
++
++    int top = lua_gettop(L);
++    if (top != 0) {
++        LOG_LUA_LINE("Improper param count for '%s': Expected %u, Received %u", "get_webos_info", 0, top);
++        return 0;
++    }
++
++
++    lua_pushstring(L, get_webos_info());
++
++    return 1;
++}
++
+ int smlua_func_geo_get_current_root(lua_State* L) {
+     if (L == NULL) { return 0; }
+ 
+@@ -39244,6 +39259,7 @@ void smlua_bind_functions_autogen(void) {
+     smlua_bind_function(L, "set_window_title", smlua_func_set_window_title);
+     smlua_bind_function(L, "reset_window_title", smlua_func_reset_window_title);
+     smlua_bind_function(L, "get_os_name", smlua_func_get_os_name);
++    smlua_bind_function(L, "get_webos_info", smlua_func_get_webos_info);
+     smlua_bind_function(L, "geo_get_current_root", smlua_func_geo_get_current_root);
+     smlua_bind_function(L, "geo_get_current_master_list", smlua_func_geo_get_current_master_list);
+     smlua_bind_function(L, "geo_get_current_perspective", smlua_func_geo_get_current_perspective);
+diff --git a/src/pc/lua/utils/smlua_misc_utils.c b/src/pc/lua/utils/smlua_misc_utils.c
+index eb4a989..ca34e22 100644
+--- a/src/pc/lua/utils/smlua_misc_utils.c
++++ b/src/pc/lua/utils/smlua_misc_utils.c
+@@ -1,3 +1,6 @@
++#ifdef TARGET_WEBOS
++#include "pc/webos_info.h"
++#endif
+ #include <inttypes.h>
+ #include "sm64.h"
+ #include "types.h"
+@@ -678,7 +681,9 @@ void reset_window_title(void) {
+ ///
+ 
+ const char* get_os_name(void) {
+-#if defined(_WIN32)
++#if defined(TARGET_WEBOS)
++    return "webOS";
++#elif defined(_WIN32)
+     return "Windows";
+ #elif __APPLE__ || __MACH__
+     return "Mac OSX"; // should be macOS
+@@ -693,6 +698,14 @@ const char* get_os_name(void) {
+ #endif
+ }
+ 
++const char* get_webos_info(void) {
++#ifdef TARGET_WEBOS
++    return webos_info()->summary;
++#else
++    return "";
++#endif
++}
++
+ ///
+ 
+ struct GraphNodeRoot* geo_get_current_root(void) {
+diff --git a/src/pc/lua/utils/smlua_misc_utils.h b/src/pc/lua/utils/smlua_misc_utils.h
+index 7078396..7ecb549 100644
+--- a/src/pc/lua/utils/smlua_misc_utils.h
++++ b/src/pc/lua/utils/smlua_misc_utils.h
+@@ -261,6 +261,8 @@ void reset_window_title(void);
+ 
+ /* |description|Gets the name of the operating system the game is running on|descriptionEnd| */
+ const char* get_os_name(void);
++/* |description|Gets a one-line summary of the LG webOS TV the game runs on (webOS release, model, memory, SDL version and performance tier). Returns an empty string on every other platform|descriptionEnd| */
++const char* get_webos_info(void);
+ 
+ /* |description|Gets the current root node being processed|descriptionEnd|*/
+ struct GraphNodeRoot* geo_get_current_root(void);
 diff --git a/src/pc/network/coopnet/coopnet.c b/src/pc/network/coopnet/coopnet.c
 index 5b5ac42..55cd2b7 100644
 --- a/src/pc/network/coopnet/coopnet.c
@@ -662,10 +1179,20 @@ index 5b5ac42..55cd2b7 100644
          } else if (sNetworkType == NT_CLIENT) {
              LOG_INFO("Join lobby");
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
-index 0d4f9f7..c8a9669 100644
+index 0d4f9f7..8a63a41 100644
 --- a/src/pc/pc_main.c
 +++ b/src/pc/pc_main.c
-@@ -526,6 +526,19 @@ int main(int argc, char *argv[]) {
+@@ -19,6 +19,9 @@
+ #include "rom_assets.h"
+ #include "rom_checker.h"
+ #include "pc_main.h"
++#ifdef TARGET_WEBOS
++#include "webos_info.h"
++#endif
+ #include "loading.h"
+ #include "cliopts.h"
+ #include "configfile.h"
+@@ -526,6 +529,20 @@ int main(int argc, char *argv[]) {
      fs_init(gCLIOpts.savePath[0] ? gCLIOpts.savePath : sys_user_path());
  #endif
  
@@ -679,6 +1206,7 @@ index 0d4f9f7..c8a9669 100644
 +            dup2(fileno(stdout), fileno(stderr));
 +        }
 +        printf("sm64coopdx webOS start, user path %s\n", sys_user_path());
++        webos_info_init();
 +    }
 +#endif
 +
@@ -853,6 +1381,187 @@ index 0cefcb6..ffb15ff 100644
      LOADING_SCREEN_MUTEX(loading_screen_set_segment_text("Checking For Updates"));
  
      get_version_remote();
+diff --git a/src/pc/webos_info.c b/src/pc/webos_info.c
+new file mode 100644
+index 0000000..958ecaa
+--- /dev/null
++++ b/src/pc/webos_info.c
+@@ -0,0 +1,138 @@
++#ifdef TARGET_WEBOS
++// Runtime detection of the LG webOS TV the game runs on. The same .ipk is meant
++// to work from webOS 3 (2016) up to webOS 26, so the game reads what it can
++// about the set at start and picks settings that suit it.
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <ctype.h>
++#include <SDL2/SDL.h>
++
++#include "webos_info.h"
++
++static struct WebOSInfo sInfo = { 0 };
++static bool sInited = false;
++
++// Reads the string value of "key" from a small flat JSON file.
++static bool json_get_string(const char* path, const char* key, char* out, size_t outSize) {
++    FILE* f = fopen(path, "rb");
++    if (!f) { return false; }
++    char buf[8192];
++    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
++    fclose(f);
++    buf[n] = '\0';
++
++    char pattern[64];
++    snprintf(pattern, sizeof(pattern), "\"%s\"", key);
++    char* p = strstr(buf, pattern);
++    if (!p) { return false; }
++    p = strchr(p + strlen(pattern), ':');
++    if (!p) { return false; }
++    p = strchr(p, '"');
++    if (!p) { return false; }
++    p++;
++    size_t i = 0;
++    while (*p && *p != '"' && i + 1 < outSize) { out[i++] = *p++; }
++    out[i] = '\0';
++    return i > 0;
++}
++
++static void parse_release(const char* s) {
++    int a = 0, b = 0, c = 0;
++    // skip anything before the first digit ("webOS TV 5.3.1", "5.3.1-..." ...)
++    while (*s && !isdigit((unsigned char)*s)) { s++; }
++    if (sscanf(s, "%d.%d.%d", &a, &b, &c) >= 1 && a > 0 && a < 100) {
++        sInfo.major = a; sInfo.minor = b; sInfo.patch = c;
++        snprintf(sInfo.release, sizeof(sInfo.release), "%d.%d.%d", a, b, c);
++    }
++}
++
++static void read_release(void) {
++    char value[64] = { 0 };
++    // webOS 3 and newer
++    if (json_get_string("/var/run/nyx/os_info.json", "webos_release", value, sizeof(value))) {
++        parse_release(value);
++        if (sInfo.major) { return; }
++    }
++    // older images keep it in the starfish release file
++    FILE* f = fopen("/etc/starfish-release", "rb");
++    if (f) {
++        char line[128] = { 0 };
++        if (fgets(line, sizeof(line), f)) { parse_release(line); }
++        fclose(f);
++    }
++}
++
++static void read_model(void) {
++    char value[48] = { 0 };
++    if (json_get_string("/var/run/nyx/device_info.json", "device_name", value, sizeof(value))
++        || json_get_string("/var/run/nyx/device_info.json", "hardware_id", value, sizeof(value))) {
++        snprintf(sInfo.model, sizeof(sInfo.model), "%s", value);
++    }
++}
++
++static void read_memory(void) {
++    FILE* f = fopen("/proc/meminfo", "rb");
++    if (!f) { return; }
++    char line[128];
++    while (fgets(line, sizeof(line), f)) {
++        unsigned long kb = 0;
++        if (sscanf(line, "MemTotal: %lu kB", &kb) == 1) {
++            sInfo.memTotalMB = (unsigned int)(kb / 1024);
++            break;
++        }
++    }
++    fclose(f);
++}
++
++void webos_info_init(void) {
++    if (sInited) { return; }
++    sInited = true;
++
++    read_release();
++    read_model();
++    read_memory();
++
++    SDL_version v;
++    SDL_GetVersion(&v);
++    sInfo.sdlMajor = v.major; sInfo.sdlMinor = v.minor; sInfo.sdlPatch = v.patch;
++
++    sInfo.detected = (sInfo.major > 0);
++    if (!sInfo.release[0]) { snprintf(sInfo.release, sizeof(sInfo.release), "unknown"); }
++
++    snprintf(sInfo.summary, sizeof(sInfo.summary),
++        "webOS %s%s%s, %u MB RAM, SDL %d.%d.%d, %s tier",
++        sInfo.release,
++        sInfo.model[0] ? ", " : "", sInfo.model,
++        sInfo.memTotalMB,
++        sInfo.sdlMajor, sInfo.sdlMinor, sInfo.sdlPatch,
++        webos_tier_name(webos_tier()));
++    printf("webOS info: %s\n", sInfo.summary);
++}
++
++const struct WebOSInfo* webos_info(void) {
++    if (!sInited) { webos_info_init(); }
++    return &sInfo;
++}
++
++enum WebOSTier webos_tier(void) {
++    // Memory is the most reliable signal: it is always readable.
++    unsigned int mem = sInfo.memTotalMB;
++    int major = sInfo.major;
++    // webOS 22+ releases restarted numbering at 7 (22), 8 (23), 9 (24), 10 (25), 11 (26).
++    if ((mem && mem < 1200) || (major > 0 && major <= 4)) { return WEBOS_TIER_LOW; }
++    if (major >= 7 && (!mem || mem >= 1800)) { return WEBOS_TIER_HIGH; }
++    return WEBOS_TIER_MID;
++}
++
++const char* webos_tier_name(enum WebOSTier tier) {
++    switch (tier) {
++        case WEBOS_TIER_LOW:  return "low";
++        case WEBOS_TIER_MID:  return "mid";
++        case WEBOS_TIER_HIGH: return "high";
++    }
++    return "mid";
++}
++
++#endif
+diff --git a/src/pc/webos_info.h b/src/pc/webos_info.h
+new file mode 100644
+index 0000000..52d0f0a
+--- /dev/null
++++ b/src/pc/webos_info.h
+@@ -0,0 +1,31 @@
++#ifndef WEBOS_INFO_H
++#define WEBOS_INFO_H
++
++#include <stdbool.h>
++
++// What the game knows about the TV it runs on (LG webOS builds only).
++struct WebOSInfo {
++    bool detected;
++    int  major, minor, patch;   // webOS release, e.g. 5.3.1 (0 when unknown)
++    char release[32];           // as read, e.g. "5.3.1"
++    char model[48];             // TV model name when readable
++    unsigned int memTotalMB;    // RAM the system reports
++    int sdlMajor, sdlMinor, sdlPatch; // the TV's SDL2 at run time
++    char summary[160];          // one line for logs and Lua
++};
++
++// Performance tier picked from the TV's memory and webOS release.
++enum WebOSTier {
++    WEBOS_TIER_LOW = 0,   // older or low-memory sets (webOS 1-4, under ~1.2 GB)
++    WEBOS_TIER_MID = 1,   // webOS 5-6 class sets
++    WEBOS_TIER_HIGH = 2,  // webOS 7 (2022) and newer
++};
++
++#ifdef TARGET_WEBOS
++void webos_info_init(void);
++const struct WebOSInfo* webos_info(void);
++enum WebOSTier webos_tier(void);
++const char* webos_tier_name(enum WebOSTier tier);
++#endif
++
++#endif
 diff --git a/tools/sound_data_to_32bit.py b/tools/sound_data_to_32bit.py
 new file mode 100644
 index 0000000..d881443

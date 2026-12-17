@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+- One build for webOS 1.2 to webOS 11: SDL2 functions newer than SDL 2.0.0 are optional, with fallbacks on older TVs (callback audio when the TV's SDL has no audio queue, line-by-line gamepad mappings, window size when drawable size is missing). A CI check compares every build with the libraries of 14 real LG firmware images and puts the result table in the release notes.
+- The game reads the TV's webOS release, model and memory at start, logs them, and picks low, mid or high graphics defaults for new installs. Settings from earlier versions are kept.
+- Real gamepads come before LG's virtual gamepads (network input and Magic Remote, ids 9998 and 9999), and the choice updates when a gamepad is plugged in. The Back key also works on TVs that report it as AC_BACK.
+- Lua: `get_os_name()` returns `"webOS"`, and the new `get_webos_info()` gives a one-line summary of the TV.
+- New built-in **webOS TV** mod: controls card for gamepad and remote, optional FPS meter, `/tv` chat command, settings in Mods > webOS TV. Turned on once on first start.
+
 ## 0.1.8
 - CoopNet: the port now uses the lobby name `sm64coop-android`, which unofficial ports (VR, iOS, Android) share, as suggested by an sm64coopdx contributor in coop-deluxe/sm64coopdx#1513. Public lobbies list and join within that port pool.
 - Password-protected (private) CoopNet lobbies use the official name, so friends on PC can join them, following the same approach as ManIsCat2's Android commit e1c28a5.

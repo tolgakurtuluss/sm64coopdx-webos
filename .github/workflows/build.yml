@@ -19,6 +19,13 @@ jobs:
       - name: Build
         run: scripts/build.sh
 
+      - name: webOS compatibility check (webOS 1.2 to 11, real firmware symbol lists)
+        run: |
+          python3 compat/check-compat.py work/src/sm64coopdx/build/us_pc/sm64coopdx \
+            --readelf work/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-readelf \
+            --markdown compat.md
+          cat compat.md >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ipk
@@ -32,6 +39,8 @@ jobs:
             echo "v$VER already released"
           else
             awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+            printf '\n### Which webOS releases can load this build\n\nChecked against library lists from real LG firmware images. "Loads" means every library and function the game needs is there; it is not a play test.\n\n' >> notes.md
+            cat compat.md >> notes.md
             printf '\nBring your own Super Mario 64 US ROM. No game data is included.\n' >> notes.md
             gh release create "v$VER" dist/*.ipk --title "v$VER" --notes-file notes.md
           fi
