@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: sm64coopdx bugs that also happen on PC
+    url: https://github.com/coop-deluxe/sm64coopdx/issues
+    about: Game, mod and CoopNet problems that are not specific to webOS.
+  - name: webOS Homebrew help (rooting, Homebrew Channel)
+    url: https://www.webosbrew.org
+    about: Guides for rooting and installing homebrew on LG TVs.

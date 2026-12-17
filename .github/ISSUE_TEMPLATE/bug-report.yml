@@ -1,0 +1,39 @@
+name: Bug report
+description: Something in the webOS port is broken.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the same problem also happens on PC, it is probably an sm64coopdx bug:
+        please report it [upstream](https://github.com/coop-deluxe/sm64coopdx/issues).
+        Please don't attach a ROM or any game files.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: TV model and webOS version
+      description: Settings > General > About This TV
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App version
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        `sm64coopdx.log` and `crash.txt` from
+        `/media/developer/apps/usr/palm/applications/com.tk.sm64coopdx/.sm64coopdx/`
+        (rooted TV, over SSH). A photo of a crash screen works too.
+      render: text

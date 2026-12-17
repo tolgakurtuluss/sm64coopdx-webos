@@ -1,10 +1,10 @@
 #!/bin/bash
-# make-ipk.sh <sm64coopdx build dir> <webos meta dir> <sdk dir> <out dir>
+# make-ipk.sh <sm64coopdx build dir> <webos meta dir> <sdk dir> <out dir> [upstream src dir]
 # Stages the app folder and packs it with LG's own packager (ares-package),
 # so the .ipk has the layout webOS' installer verifies
 # (usr/palm/packages/<id>/packageinfo.json, webOS control fields, ar format).
 set -euo pipefail
-BUILD=$1; META=$2; SDK=$3; OUT=$4
+BUILD=$1; META=$2; SDK=$3; OUT=$4; SRC=${5:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ARES_VERSION=${ARES_VERSION:-3.2.6}
 ARES_DIR=${ARES_DIR:-${WORK:-$ROOT/work}/ares}
@@ -29,6 +29,22 @@ for d in lang mods palettes dynos; do
 done
 cp "$META/appinfo.json" "$META/icon.png" "$META/largeIcon.png" "$APPDIR/"
 
+# license texts for everything in the binary (see THIRD_PARTY.md)
+L=$APPDIR/licenses
+mkdir -p "$L"
+cp "$ROOT/LICENSE" "$L/LICENSE-sm64coopdx-webos.txt"
+cp "$ROOT/THIRD_PARTY.md" "$L/THIRD_PARTY.md"
+if [ -n "$SRC" ]; then
+  cp "$SRC/coopnet/LICENSE" "$L/LICENSE-coopnet-AGPL-3.0.txt"
+  cp "$SRC/libjuice/LICENSE" "$L/LICENSE-libjuice-MPL-2.0.txt"
+  sed -n '/^\* Copyright (C) 1994/,/^\*\*\*\*\*/p' "$SRC/lua/lua.h" | sed '$d' | sed 's/^\* \{0,1\}//' > "$L/LICENSE-lua-MIT.txt"
+  cp "$SRC/sm64coopdx/src/pc/utils/miniz/LICENSE" "$L/LICENSE-miniz-MIT.txt"
+  # json.hpp only carries an SPDX tag, so write its MIT text with the holder it names
+  { grep -m1 'SPDX-FileCopyrightText' "$SRC/sm64coopdx/src/pc/utils/json.hpp" | sed 's|^// SPDX-FileCopyrightText: |Copyright (c) |'
+    echo; sed -n '/^Permission is hereby granted/,$p' "$ROOT/LICENSE" | sed '/^-----/,$d'; } > "$L/LICENSE-nlohmann-json-MIT.txt"
+  for f in "$L"/*; do [ -s "$f" ] || { echo "ERROR: empty license file $f" >&2; exit 1; }; done
+fi
+
 # refuse to package anything that looks like a ROM
 if find "$APPDIR" -iname '*.z64' -o -iname '*.n64' -o -iname '*.v64' | grep -q .; then
   echo "ERROR: a ROM file ended up in the package" >&2; exit 1
@@ -52,7 +68,8 @@ while pos < len(data):
     members[name] = data[pos+60:pos+60+size]; pos += 60 + size + (size & 1)
 assert list(members) == ['debian-binary', 'control.tar.gz', 'data.tar.gz'], members.keys()
 names = tarfile.open(fileobj=io.BytesIO(members['data.tar.gz'])).getnames()
-for need in (f'usr/palm/packages/{appid}/packageinfo.json', f'usr/palm/applications/{appid}/appinfo.json', f'usr/palm/applications/{appid}/sm64coopdx'):
+for need in (f'usr/palm/packages/{appid}/packageinfo.json', f'usr/palm/applications/{appid}/appinfo.json', f'usr/palm/applications/{appid}/sm64coopdx',
+             f'usr/palm/applications/{appid}/licenses/LICENSE-sm64coopdx-webos.txt', f'usr/palm/applications/{appid}/licenses/THIRD_PARTY.md'):
     assert need in names, need
 assert not any(n.lower().endswith(('.z64', '.n64', '.v64')) for n in names), 'ROM in package'
 ctrl = tarfile.open(fileobj=io.BytesIO(members['control.tar.gz'])).extractfile('control').read().decode()

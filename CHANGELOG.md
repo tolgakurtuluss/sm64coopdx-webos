@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Licenses: the port's own files are now under the MIT License, and the app carries the license texts of everything in it (coopnet, libjuice, Lua, miniz, JSON for Modern C++) under `licenses/`. THIRD_PARTY.md lists each part with its version and source.
+- GitHub: a "Report how it runs on your TV" form and a bug report form, a pull request checklist, CONTRIBUTING.md and SECURITY.md.
+- No changes to the game itself since 0.2.0.
+
 ## 0.2.0
 - One build for webOS 1.2 to webOS 11: SDL2 functions newer than SDL 2.0.0 are optional, with fallbacks on older TVs (callback audio when the TV's SDL has no audio queue, line-by-line gamepad mappings, window size when drawable size is missing). A CI check compares every build with the libraries of 14 real LG firmware images and puts the result table in the release notes.
 - The game reads the TV's webOS release, model and memory at start, logs them, and picks low, mid or high graphics defaults for new installs. Settings from earlier versions are kept.

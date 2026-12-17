@@ -1,0 +1,81 @@
+name: Report how it runs on your TV
+description: Tried the .ipk on an LG TV? Tell us how it went, good or bad.
+title: "[TV] <model>, webOS <version>"
+labels: ["tv-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Every report helps, also "it works fine".
+        Please don't attach a ROM or any game files.
+  - type: input
+    id: model
+    attributes:
+      label: TV model
+      description: Settings > General > About This TV (for example 50UN73006LA)
+    validations:
+      required: true
+  - type: input
+    id: webos
+    attributes:
+      label: webOS version and firmware
+      description: Both are on the same screen (for example webOS 5.0, firmware 04.40.75)
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App version
+      description: The .ipk you installed (for example 0.2.0)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Homebrew Channel on a rooted TV
+        - Developer Mode (ares-install)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How far did it get?
+      options:
+        - Did not install
+        - Installed, but does not start
+        - Starts, crashes or closes later
+        - Playable offline
+        - Playable online (Direct Connection or CoopNet)
+    validations:
+      required: true
+  - type: dropdown
+    id: smooth
+    attributes:
+      label: How smooth is it?
+      options:
+        - Smooth
+        - Small stutters
+        - Often slow
+        - Did not get far enough to tell
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      description: Gamepad model and how it is connected (USB or Bluetooth), or "remote only"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Sound, menus, online play, what you changed in Options.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (if it crashed)
+      description: |
+        On a rooted TV the game writes `sm64coopdx.log` and `crash.txt` to
+        `/media/developer/apps/usr/palm/applications/com.tk.sm64coopdx/.sm64coopdx/`.
+        Paste them here.
+      render: text

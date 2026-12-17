@@ -5,6 +5,7 @@
 <p align="center">
   <a href="../../actions/workflows/build.yml"><img src="../../actions/workflows/build.yml/badge.svg" alt="CI"></a>
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/tolgakurtuluss/sm64coopdx-webos" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/tolgakurtuluss/sm64coopdx-webos" alt="License"></a>
   <img src="https://img.shields.io/badge/webOS-armv7-a50034" alt="webOS armv7">
   <img src="https://img.shields.io/badge/renderer-OpenGL%20ES%202.0-5586a4" alt="OpenGL ES 2.0">
 </p>
@@ -13,7 +14,7 @@
 <p align="center"><b>Online co-op Super Mario 64, running natively on LG webOS TVs.</b></p>
 
 > [!NOTE]
-> The game is play-tested on one TV so far (LG 50UN73006LA, webOS 5). Every build is checked against the libraries of 14 real LG firmware images, from webOS 1.2 (2014) to webOS 11 (2026), and loads on all of them (see [Supported Hardware](#supported-hardware)). If you try it on another TV, please [open an issue](../../issues/new) with your TV model and webOS version.
+> The game is play-tested on one TV so far (LG 50UN73006LA, webOS 5). Every build is checked against the libraries of 14 real LG firmware images, from webOS 1.2 (2014) to webOS 11 (2026), and loads on all of them (see [Supported Hardware](#supported-hardware)). If you try it on another TV, please [report how it runs](../../issues/new?template=tv-report.yml): a short form asks for your TV model and webOS version.
 
 > [!IMPORTANT]
 > **No game data is included.** You need your own Super Mario 64 **US** ROM (`.z64`); the game builds its assets from it on the TV. Installing needs a **rooted TV with Homebrew Channel** or Developer Mode.
@@ -204,6 +205,13 @@ Most of sm64coopdx builds for ARM as is. These parts needed changes for webOS:
 
 This is an independent fan project. It is not affiliated with or endorsed by Nintendo, LG Electronics or the coop-deluxe team. Super Mario 64 is a trademark of Nintendo. No copyrighted game data is distributed: you provide your own ROM.
 
+## Contributing
+
+Testing on more TVs helps most: [report how it runs on yours](../../issues/new?template=tv-report.yml). For code changes, [CONTRIBUTING.md](CONTRIBUTING.md) explains how the patch is kept and how a build is checked. Security problems go through [SECURITY.md](SECURITY.md).
+
 ## License
 
-The changes in `patches/` are offered under the same terms as sm64coopdx itself. sm64coopdx and the decompilation it builds on keep their own terms.
+- **The port's own files** (build and packaging scripts, the compatibility checker, the webOS app files and icons, and the new files the patch adds such as `webos_info.c` and the `webos-tv.lua` mod) are under the [MIT License](LICENSE).
+- **Changes to existing sm64coopdx files** in `patches/` stay under sm64coopdx's own terms. sm64coopdx does not publish a license file, and nothing here grants more rights to its code.
+- **The `.ipk` also contains** coopnet (AGPL-3.0), libjuice (MPL-2.0), Lua, miniz and JSON for Modern C++ (MIT). Their license texts are packed into the app under `licenses/`, and [THIRD_PARTY.md](THIRD_PARTY.md) lists every part with its source. This repository is their corresponding source.
+- **`compat/webos-firmware-symbols.json.gz`** is reduced from [webosbrew/dev-toolbox-cli](https://github.com/webosbrew/dev-toolbox-cli) data under the [Apache License 2.0](compat/LICENSE-APACHE-2.0).

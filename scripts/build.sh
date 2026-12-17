@@ -67,4 +67,4 @@ rm -rf build/us_pc/mods
 PATH="$WORK/bin:$SDK/bin:$PATH" make TARGET_WEBOS=1 WEBOS_DEPS="$WORK/deps/lib" -j"$JOBS"
 
 echo "==> package"
-"$ROOT/scripts/make-ipk.sh" "$WORK/src/sm64coopdx/build/us_pc" "$ROOT/webos" "$SDK" "$DIST"
+"$ROOT/scripts/make-ipk.sh" "$WORK/src/sm64coopdx/build/us_pc" "$ROOT/webos" "$SDK" "$DIST" "$WORK/src"

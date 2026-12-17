@@ -1,0 +1,36 @@
+MIT License
+
+Copyright (c) 2026 tolgakurtuluss and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+Scope
+
+This license covers the files written for this port: scripts/, compat/*.py,
+webos/ (app metadata and icons), docs/, .github/, and the new files that
+patches/sm64coopdx-webos.patch adds (src/pc/webos_info.c, src/pc/webos_info.h,
+tools/sound_data_to_32bit.py, mods/webos-tv.lua).
+
+It does not cover:
+- the changes the patch makes to existing sm64coopdx files. They stay under
+  whatever terms sm64coopdx itself is under.
+- compat/webos-firmware-symbols.json.gz, which is derived from webosbrew data
+  under the Apache License 2.0 (see compat/LICENSE-APACHE-2.0).
+- the third-party code that ends up in the .ipk. See THIRD_PARTY.md.
