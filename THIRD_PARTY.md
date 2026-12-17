@@ -1,4 +1,20 @@
-# Third-party software
+# Licenses and third-party software
+
+## What the MIT license in LICENSE covers
+
+This license covers the files written for this port: scripts/, compat/*.py,
+webos/ (app metadata and icons), docs/, .github/, and the new files that
+patches/sm64coopdx-webos.patch adds (src/pc/webos_info.c, src/pc/webos_info.h,
+tools/sound_data_to_32bit.py, mods/webos-tv.lua).
+
+It does not cover:
+- the changes the patch makes to existing sm64coopdx files. They stay under
+  whatever terms sm64coopdx itself is under.
+- compat/webos-firmware-symbols.json.gz, which is derived from webosbrew data
+  under the Apache License 2.0 (see compat/LICENSE-APACHE-2.0).
+- the third-party code that ends up in the .ipk. See THIRD_PARTY.md.
+
+## Third-party software
 
 The `.ipk` contains code from the projects below. Their license texts are
 packed into the app under `licenses/`, next to this file.
