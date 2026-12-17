@@ -88,8 +88,7 @@ On the **TV remote**, the arrows and OK move through menus and **Back** opens th
 
 Use **Direct Connection**. One player hosts with **Host > Direct Connection** (default port `7777`); the others join with **Join > Direct Connection** and the host's IP address. Players on the same home network need nothing else. Over the internet, the host forwards port `7777` on their router.
 
-> [!WARNING]
-> Public **CoopNet** lobbies only allow unmodified builds of sm64coopdx (rule 3 of the in-game CoopNet rules). This port is a modified build, so please don't use it in public lobbies.
+**CoopNet** is supported as well. Like the other unofficial ports (VR, iOS, Android), this port joins CoopNet as `sm64coop-android`, so its public lobbies are shared with those ports and kept apart from the official PC builds. This follows the sm64coopdx team's advice in [issue #1513](https://github.com/coop-deluxe/sm64coopdx/issues/1513). Private lobbies (with a password) use the official name, so friends on PC and other ports can join those.
 
 ### Performance
 

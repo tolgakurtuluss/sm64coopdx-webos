@@ -613,6 +613,54 @@ index abefd82..16586f6 100644
      }
 +#endif
  }
+diff --git a/src/pc/network/coopnet/coopnet.c b/src/pc/network/coopnet/coopnet.c
+index 5b5ac42..55cd2b7 100644
+--- a/src/pc/network/coopnet/coopnet.c
++++ b/src/pc/network/coopnet/coopnet.c
+@@ -13,6 +13,19 @@
+ #include "pc/discord/discord.h"
+ #endif
+ 
++// Unofficial ports (VR, iOS, Android) share their own CoopNet lobby pool under
++// this name, as the sm64coopdx team suggested in issue #1513. Official PC builds
++// keep GAME_NAME. Only the lobby name changes; GAME_NAME (seen by Lua mods) does not.
++// Password-protected (private) lobbies use the official name, so friends on PC
++// can join them too (same approach as ManIsCat2's Android commit e1c28a5).
++#ifdef TARGET_WEBOS
++#define COOPNET_GAME_NAME "sm64coop-android"
++#define COOPNET_LOBBY_NAME(pw) (((pw)[0] != '\0') ? GAME_NAME : COOPNET_GAME_NAME)
++#else
++#define COOPNET_GAME_NAME GAME_NAME
++#define COOPNET_LOBBY_NAME(pw) GAME_NAME
++#endif
++
+ #ifdef COOPNET
+ 
+ #define MAX_COOPNET_DESCRIPTION_LENGTH 1024
+@@ -32,7 +45,7 @@ bool ns_coopnet_query(QueryCallbackPtr callback, QueryFinishCallbackPtr finishCa
+     gCoopNetCallbacks.OnLobbyListGot = callback;
+     gCoopNetCallbacks.OnLobbyListFinish = finishCallback;
+     if (coopnet_initialize() != COOPNET_OK) { return false; }
+-    if (coopnet_lobby_list_get(GAME_NAME, password) != COOPNET_OK) { return false; }
++    if (coopnet_lobby_list_get(COOPNET_LOBBY_NAME(password), password) != COOPNET_OK) { return false; }
+     return true;
+ }
+ 
+@@ -212,12 +225,12 @@ void ns_coopnet_update(void) {
+             if (sReconnecting) {
+                 LOG_INFO("Update lobby");
+                 coopnet_populate_description();
+-                coopnet_lobby_update(sLocalLobbyId, GAME_NAME, get_version(), configPlayerName, mode, sCoopNetDescription);
++                coopnet_lobby_update(sLocalLobbyId, COOPNET_LOBBY_NAME(gCoopNetPassword), get_version(), configPlayerName, mode, sCoopNetDescription);
+             } else {
+                 LOG_INFO("Create lobby");
+                 snprintf(gCoopNetPassword, 64, "%s", configPassword);
+                 coopnet_populate_description();
+-                coopnet_lobby_create(GAME_NAME, get_version(), configPlayerName, mode, (uint16_t)configAmountOfPlayers, gCoopNetPassword, sCoopNetDescription);
++                coopnet_lobby_create(COOPNET_LOBBY_NAME(gCoopNetPassword), get_version(), configPlayerName, mode, (uint16_t)configAmountOfPlayers, gCoopNetPassword, sCoopNetDescription);
+             }
+         } else if (sNetworkType == NT_CLIENT) {
+             LOG_INFO("Join lobby");
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
 index 0d4f9f7..c8a9669 100644
 --- a/src/pc/pc_main.c
