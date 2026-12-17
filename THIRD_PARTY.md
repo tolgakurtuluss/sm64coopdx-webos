@@ -12,14 +12,14 @@ It does not cover:
   whatever terms sm64coopdx itself is under.
 - compat/webos-firmware-symbols.json.gz, which is derived from webosbrew data
   under the Apache License 2.0 (see compat/LICENSE-APACHE-2.0).
-- the third-party code that ends up in the .ipk. See THIRD_PARTY.md.
+- the third-party code that ends up in the .ipk, listed below.
 
 ## Third-party software
 
 The `.ipk` contains code from the projects below. Their license texts are
 packed into the app under `licenses/`, next to this file.
 
-## Linked into the game binary
+### Linked into the game binary
 
 | Project | Version | License | Source |
 |---|---|---|---|
@@ -32,7 +32,7 @@ packed into the app under `licenses/`, next to this file.
 | [miniaudio](https://miniaud.io), [stb_vorbis](https://github.com/nothings/stb) | bundled in sm64coopdx | Public domain or MIT-0 | `src/pc/utils` in sm64coopdx |
 | GCC runtime (libstdc++, libgcc), linked statically | from buildroot-nc4 | GPL v3 with the GCC Runtime Library Exception | [buildroot-nc4](https://github.com/openlgtv/buildroot-nc4) |
 
-## Used from the TV at run time (not shipped)
+### Used from the TV at run time (not shipped)
 
 SDL2, OpenGL ES (libGLESv2), glibc and zlib come from the TV's own system.
 
