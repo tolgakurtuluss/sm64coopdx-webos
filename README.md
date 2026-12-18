@@ -114,6 +114,9 @@ Use **Direct Connection**. One player hosts with **Host > Direct Connection** (d
 
 **CoopNet** is supported as well. Like the other unofficial ports (VR, iOS, Android), this port joins CoopNet as `sm64coop-android`, so its public lobbies are shared with those ports and kept apart from the official PC builds. This follows the sm64coopdx team's advice in [issue #1513](https://github.com/coop-deluxe/sm64coopdx/issues/1513). Private lobbies (with a password) use the official name, so friends on PC and other ports can join those.
 
+> [!NOTE]
+> Joining someone else's CoopNet lobby can fail with "Failed to join the lobby!". The CoopNet server turns a join away when the lobby's host runs a build it recognises and the joining build isn't one of them, and this port is not on that list. **Hosting works**: start a lobby from the TV and friends can join it. Direct Connection works too.
+
 ### Performance
 
 TV chips are much slower than a PC. On first start the port reads the TV's webOS release and memory and sets lighter defaults for its tier. Every tier uses a 30 FPS frame limit and no MSAA; the game itself runs at 30 Hz, so 30 FPS loses no game updates.

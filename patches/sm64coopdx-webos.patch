@@ -1131,7 +1131,7 @@ index 7078396..7ecb549 100644
  /* |description|Gets the current root node being processed|descriptionEnd|*/
  struct GraphNodeRoot* geo_get_current_root(void);
 diff --git a/src/pc/network/coopnet/coopnet.c b/src/pc/network/coopnet/coopnet.c
-index 5b5ac42..55cd2b7 100644
+index 5b5ac42..df115b8 100644
 --- a/src/pc/network/coopnet/coopnet.c
 +++ b/src/pc/network/coopnet/coopnet.c
 @@ -13,6 +13,19 @@
@@ -1163,7 +1163,22 @@ index 5b5ac42..55cd2b7 100644
      return true;
  }
  
-@@ -212,12 +225,12 @@ void ns_coopnet_update(void) {
+@@ -131,7 +144,14 @@ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
+             network_shutdown(false, false, false, false);
+             break;
+         case MERR_LOBBY_JOIN_FAILED:
++#ifdef TARGET_WEBOS
++            // CoopNet refuses joins when the lobby's host runs a build it
++            // recognises and the joiner doesn't. Point webOS players to the
++            // way that works: hosting their own lobby from the TV.
++            djui_popup_create("\\#ffa0a0\\Failed to join the lobby!\n\\#dcdcdc\\This host may only accept official builds.\nHost your own lobby from the TV and\nfriends can join it.", 4);
++#else
+             djui_popup_create(DLANG(NOTIF, LOBBY_JOIN_FAILED), 2);
++#endif
+             network_shutdown(false, false, false, false);
+             break;
+         case MERR_LOBBY_PASSWORD_INCORRECT:
+@@ -212,12 +232,12 @@ void ns_coopnet_update(void) {
              if (sReconnecting) {
                  LOG_INFO("Update lobby");
                  coopnet_populate_description();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- CoopNet: when a lobby refuses the join ("Failed to join the lobby!"), the popup now says why this can happen and what works instead. CoopNet turns a join away when the lobby's host runs a build its server recognises and the joining build isn't one of them. Lobbies hosted from the TV don't have that limit, so friends on the VR, iOS and Android ports (public) or on PC (with a password) can join them.
+
 ## 0.2.1
 
 - Licenses: the port's own files are now under the MIT License, and the app carries the license texts of everything in it (coopnet, libjuice, Lua, miniz, JSON for Modern C++) under `licenses/`. THIRD_PARTY.md lists each part with its version and source.
