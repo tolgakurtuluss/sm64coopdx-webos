@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- CoopNet steps now go to the game log (`sm64coopdx.log`, on the phone page under Trouble?): the lobbies listed with their game name and version, each join, every error number the server sends back, and the CoopNet library's own connection and peer messages. 0.3.0 wrote none of this, so a failed join left no trace.
+- The bundled SDL-webOS is now really used. 0.3.0 asked for it through RUNPATH, but webOS starts apps with LD_LIBRARY_PATH set to the TV's libraries, which comes first, so the TV's own SDL was loaded. The game now uses DT_RPATH, and falls back to the TV's SDL with LD_PRELOAD. The log names the SDL it loaded and the LD_LIBRARY_PATH webOS set.
+
 ## 0.3.0
 
 Ideas from [Web Mario 64](https://github.com/pustal/Web-Mario-64) by pustal, written anew for this port.

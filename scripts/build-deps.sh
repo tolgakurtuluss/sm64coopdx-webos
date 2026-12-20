@@ -27,7 +27,7 @@ $AR rcs "$OUT/lib/libjuice-webos.a" "$OUT"/obj/juice/*.o
 # --- libcoopnet (client library only) ---
 rm -rf "$OUT/obj/coopnet" && mkdir -p "$OUT/obj/coopnet"
 for f in "$SRC"/coopnet/common/*.cpp; do
-  $CXX $CF -std=c++11 -DJUICE_STATIC -I"$SRC/coopnet/common" -I"$SRC/libjuice/include" -c "$f" -o "$OUT/obj/coopnet/$(basename "$f" .cpp).o"
+  $CXX $CF -std=c++11 -DLOGGING -DJUICE_STATIC -I"$SRC/coopnet/common" -I"$SRC/libjuice/include" -c "$f" -o "$OUT/obj/coopnet/$(basename "$f" .cpp).o"
 done
 $AR rcs "$OUT/lib/libcoopnet-webos.a" "$OUT"/obj/coopnet/*.o
 ls -la "$OUT/lib"

@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index 9405b2b..ae95de2 100644
+index 9405b2b..f386a4e 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -35,6 +35,8 @@ TARGET_RPI ?= 0
@@ -48,20 +48,22 @@ index 9405b2b..ae95de2 100644
  else ifeq ($(TARGET_RPI),1)
    BACKEND_LDFLAGS += -lGLESv2
  else ifeq ($(TARGET_RK3588),1)
-@@ -808,6 +826,12 @@ ifeq ($(WINDOWS_BUILD),1)
+@@ -808,6 +826,14 @@ ifeq ($(WINDOWS_BUILD),1)
      LDFLAGS += -no-pie
    endif
    LDFLAGS += -T windows.ld
 +else ifeq ($(TARGET_WEBOS),1)
 +  # libstdc++/libgcc are linked statically: older TVs ship a much older libstdc++
 +  LDFLAGS := $(OPT_FLAGS) -lm $(BACKEND_LDFLAGS) -no-pie -static-libstdc++ -static-libgcc
-+  # webosbrew's SDL-webOS is shipped in the app's lib/ folder; RUNPATH (not
-+  # RPATH) so that LD_LIBRARY_PATH can still pick the TV's own SDL instead
-+  LDFLAGS += -Wl,--enable-new-dtags -Wl,-rpath,'$$ORIGIN/lib'
++  # webosbrew's SDL-webOS is shipped in the app's lib/ folder. DT_RPATH (not
++  # RUNPATH), as webOS starts apps with LD_LIBRARY_PATH pointing at the TV's
++  # libraries and RUNPATH comes after it. The way back to the TV's own SDL is
++  # LD_PRELOAD (see webos_sdl.c).
++  LDFLAGS += -Wl,--disable-new-dtags -Wl,-rpath,'$$ORIGIN/lib'
  else ifeq ($(TARGET_RPI),1)
    LDFLAGS := $(OPT_FLAGS) -lm $(BACKEND_LDFLAGS) -no-pie
  else ifeq ($(TARGET_RK3588),1)
-@@ -858,6 +882,8 @@ LDFLAGS += -lz
+@@ -858,6 +884,8 @@ LDFLAGS += -lz
  # Update checker library
  ifeq ($(WINDOWS_BUILD),1)
    LDFLAGS += -lwininet
@@ -70,7 +72,7 @@ index 9405b2b..ae95de2 100644
  else
    LDFLAGS += -lcurl
  endif
-@@ -875,6 +901,8 @@ else ifeq ($(OSX_BUILD),1)
+@@ -875,6 +903,8 @@ else ifeq ($(OSX_BUILD),1)
    else
      LDFLAGS += -L./lib/lua/mac_intel/ -l lua53
    endif
@@ -79,7 +81,7 @@ index 9405b2b..ae95de2 100644
  else ifeq ($(TARGET_RPI),1)
  	ifneq (,$(findstring aarch64,$(machine)))
      LDFLAGS += -Llib/lua/linux -l:liblua53-arm64.a
-@@ -906,6 +934,8 @@ ifeq ($(COOPNET),1)
+@@ -906,6 +936,8 @@ ifeq ($(COOPNET),1)
        COOPNET_LIBS += ./lib/coopnet/mac_intel/libcoopnet.dylib
        COOPNET_LIBS += ./lib/coopnet/mac_intel/libjuice.1.6.2.dylib
      endif
@@ -88,7 +90,7 @@ index 9405b2b..ae95de2 100644
    else ifeq ($(TARGET_RPI),1)
      ifneq (,$(findstring aarch64,$(machine)))
        LDFLAGS += -Llib/coopnet/linux -l:libcoopnet-arm64.a -l:libjuice-arm64.a
-@@ -967,7 +997,9 @@ CFLAGS += -fPIE
+@@ -967,7 +999,9 @@ CFLAGS += -fPIE
  # Prevent a crash with -sopt
  export LANG := C
  
@@ -99,7 +101,7 @@ index 9405b2b..ae95de2 100644
    LDFLAGS += -latomic
  endif
  
-@@ -1024,6 +1056,14 @@ ifeq ($(LUA_UNSAFE),1)
+@@ -1024,6 +1058,14 @@ ifeq ($(LUA_UNSAFE),1)
  endif
  
  # Check for rpi option
@@ -114,7 +116,7 @@ index 9405b2b..ae95de2 100644
  ifeq ($(TARGET_RPI),1)
    CC_CHECK_CFLAGS += -DTARGET_RPI
    CFLAGS += -DTARGET_RPI
-@@ -1312,10 +1352,12 @@ $(ENDIAN_BITWIDTH): $(TOOLS_DIR)/determine-endian-bitwidth.c
+@@ -1312,10 +1354,12 @@ $(ENDIAN_BITWIDTH): $(TOOLS_DIR)/determine-endian-bitwidth.c
  $(SOUND_BIN_DIR)/sound_data.tbl: sound/sound_data_compressed.tbl
  	@$(PRINT) "$(GREEN)Decompressing:  $(BLUE)$@ $(NO_COL)\n"
  	$(V)$(PYTHON) $(TOOLS_DIR)/decompress.py sound/sound_data_compressed.tbl $(SOUND_BIN_DIR)/sound_data.tbl
@@ -127,7 +129,7 @@ index 9405b2b..ae95de2 100644
  
  $(SOUND_BIN_DIR)/bank_sets: sound/bank_sets_compressed
  	@$(PRINT) "$(GREEN)Decompressing:  $(BLUE)$@ $(NO_COL)\n"
-@@ -1330,6 +1372,7 @@ $(SOUND_BIN_DIR)/tbl_header: $(SOUND_BIN_DIR)/sound_data.ctl
+@@ -1330,6 +1374,7 @@ $(SOUND_BIN_DIR)/tbl_header: $(SOUND_BIN_DIR)/sound_data.ctl
  $(SOUND_BIN_DIR)/sequences.bin:
  	@$(PRINT) "$(GREEN)Decompressing:  $(BLUE)$@ $(NO_COL)\n"
  	$(V)$(PYTHON) $(TOOLS_DIR)/decompress.py sound/sequences_compressed.bin $(SOUND_BIN_DIR)/sequences.bin
@@ -1362,7 +1364,7 @@ index 7078396..7ecb549 100644
  /* |description|Gets the current root node being processed|descriptionEnd|*/
  struct GraphNodeRoot* geo_get_current_root(void);
 diff --git a/src/pc/network/coopnet/coopnet.c b/src/pc/network/coopnet/coopnet.c
-index 5b5ac42..df115b8 100644
+index 5b5ac42..dbd021b 100644
 --- a/src/pc/network/coopnet/coopnet.c
 +++ b/src/pc/network/coopnet/coopnet.c
 @@ -13,6 +13,19 @@
@@ -1385,7 +1387,29 @@ index 5b5ac42..df115b8 100644
  #ifdef COOPNET
  
  #define MAX_COOPNET_DESCRIPTION_LENGTH 1024
-@@ -32,7 +45,7 @@ bool ns_coopnet_query(QueryCallbackPtr callback, QueryFinishCallbackPtr finishCa
+@@ -28,11 +41,29 @@ static bool sReconnecting = false;
+ 
+ static CoopNetRc coopnet_initialize(void);
+ 
++#ifdef TARGET_WEBOS
++// The webOS build has no console, so CoopNet's steps go to sm64coopdx.log,
++// which the phone page hands out for bug reports.
++static QueryCallbackPtr sWebosQueryCallback = NULL;
++static void webos_on_lobby_listed(uint64_t aLobbyId, uint64_t aOwnerId, uint16_t aConnections, uint16_t aMaxConnections, const char* aGame, const char* aVersion, const char* aHostName, const char* aMode, const char* aDescription) {
++    printf("CoopNet: lobby %" PRIu64 " owner %" PRIu64 " game '%s' version '%s' players %u/%u host '%s'\n",
++           aLobbyId, aOwnerId, aGame, aVersion, aConnections, aMaxConnections, aHostName);
++    if (sWebosQueryCallback) {
++        sWebosQueryCallback(aLobbyId, aOwnerId, aConnections, aMaxConnections, aGame, aVersion, aHostName, aMode, aDescription);
++    }
++}
++#endif
++
+ bool ns_coopnet_query(QueryCallbackPtr callback, QueryFinishCallbackPtr finishCallback, const char* password) {
++#ifdef TARGET_WEBOS
++    sWebosQueryCallback = callback;
++    callback = webos_on_lobby_listed;
++    printf("CoopNet: listing lobbies for '%s'%s\n", COOPNET_LOBBY_NAME(password), password[0] ? " with a password" : "");
++#endif
      gCoopNetCallbacks.OnLobbyListGot = callback;
      gCoopNetCallbacks.OnLobbyListFinish = finishCallback;
      if (coopnet_initialize() != COOPNET_OK) { return false; }
@@ -1394,7 +1418,17 @@ index 5b5ac42..df115b8 100644
      return true;
  }
  
-@@ -131,7 +144,14 @@ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
+@@ -103,6 +134,9 @@ static void coopnet_on_lobby_left(uint64_t lobbyId, uint64_t userId) {
+ }
+ 
+ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
++#ifdef TARGET_WEBOS
++    printf("CoopNet: error %d (tag %" PRIu64 ")\n", (int)error, tag);
++#endif
+     switch (error) {
+         case MERR_COOPNET_VERSION:
+             djui_popup_create(DLANG(NOTIF, COOPNET_VERSION), 2);
+@@ -131,7 +165,14 @@ static void coopnet_on_error(enum MPacketErrorNumber error, uint64_t tag) {
              network_shutdown(false, false, false, false);
              break;
          case MERR_LOBBY_JOIN_FAILED:
@@ -1409,7 +1443,7 @@ index 5b5ac42..df115b8 100644
              network_shutdown(false, false, false, false);
              break;
          case MERR_LOBBY_PASSWORD_INCORRECT:
-@@ -212,12 +232,12 @@ void ns_coopnet_update(void) {
+@@ -212,15 +253,19 @@ void ns_coopnet_update(void) {
              if (sReconnecting) {
                  LOG_INFO("Update lobby");
                  coopnet_populate_description();
@@ -1424,6 +1458,13 @@ index 5b5ac42..df115b8 100644
              }
          } else if (sNetworkType == NT_CLIENT) {
              LOG_INFO("Join lobby");
++#ifdef TARGET_WEBOS
++            printf("CoopNet: joining lobby %" PRIu64 "%s, version '%s'\n", gCoopNetDesiredLobby,
++                   gCoopNetPassword[0] ? " with a password" : "", get_version());
++#endif
+             coopnet_lobby_join(gCoopNetDesiredLobby, gCoopNetPassword);
+         }
+         sNetworkType = NT_NONE;
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
 index 0d4f9f7..1e2705b 100644
 --- a/src/pc/pc_main.c
@@ -2090,10 +2131,10 @@ index 0000000..6ad5e7c
 +#endif
 diff --git a/src/pc/webos_sdl.c b/src/pc/webos_sdl.c
 new file mode 100644
-index 0000000..91da7e7
+index 0000000..b25d13d
 --- /dev/null
 +++ b/src/pc/webos_sdl.c
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,129 @@
 +// Choosing between the bundled SDL-webOS and the TV's own SDL (see webos_sdl.h).
 +// Part of the sm64coopdx webOS port, MIT License.
 +#ifdef TARGET_WEBOS
@@ -2156,10 +2197,20 @@ index 0000000..91da7e7
 +    argv[argc] = NULL;
 +    if (argc == 0) { return; }
 +
-+    const char* old = getenv("LD_LIBRARY_PATH");
-+    char path[2048];
-+    snprintf(path, sizeof(path), "/usr/lib:/lib%s%s", old && *old ? ":" : "", old ? old : "");
-+    setenv("LD_LIBRARY_PATH", path, 1);
++    // The game's DT_RPATH points at the bundled SDL and wins over
++    // LD_LIBRARY_PATH, so preload the TV's own SDL instead: the loader then
++    // uses the already loaded library for libSDL2-2.0.so.0.
++    static const char* sTvSdl[] = { "/usr/lib/libSDL2-2.0.so.0", "/lib/libSDL2-2.0.so.0", NULL };
++    const char* tvSdl = NULL;
++    for (int i = 0; sTvSdl[i]; i++) { if (access(sTvSdl[i], R_OK) == 0) { tvSdl = sTvSdl[i]; break; } }
++    if (!tvSdl) {
++        printf("webOS: the TV has no SDL2 of its own to fall back to\n");
++        return;
++    }
++    const char* old = getenv("LD_PRELOAD");
++    char preload[2048];
++    snprintf(preload, sizeof(preload), "%s%s%s", tvSdl, old && *old ? ":" : "", old ? old : "");
++    setenv("LD_PRELOAD", preload, 1);
 +    setenv(ENV_TV_SDL, "1", 1);
 +    printf("webOS: starting again with the TV's own SDL\n");
 +    fflush(stdout);
@@ -2174,6 +2225,7 @@ index 0000000..91da7e7
 +    SDL_GetVersion(&v);
 +    printf("webOS: SDL %d.%d.%d from %s%s\n", v.major, v.minor, v.patch, where,
 +           getenv(ENV_TV_SDL) ? " (TV's own SDL chosen)" : "");
++    printf("webOS: LD_LIBRARY_PATH=%s\n", getenv("LD_LIBRARY_PATH") ? getenv("LD_LIBRARY_PATH") : "(unset)");
 +    if (!bundled || getenv(ENV_TV_SDL)) { return; }
 +
 +    char useTv[1100], trying[1100];
@@ -2214,7 +2266,7 @@ index 0000000..91da7e7
 +#endif
 diff --git a/src/pc/webos_sdl.h b/src/pc/webos_sdl.h
 new file mode 100644
-index 0000000..31191a1
+index 0000000..473b525
 --- /dev/null
 +++ b/src/pc/webos_sdl.h
 @@ -0,0 +1,17 @@
@@ -2222,9 +2274,9 @@ index 0000000..31191a1
 +#define WEBOS_SDL_H
 +
 +// The webOS build ships webosbrew's SDL-webOS next to the game (lib/), found
-+// through the binary's RUNPATH. If that SDL can't open the TV's display, or
-+// the game died while starting it last time, the game starts itself again on
-+// the TV's own SDL (LD_LIBRARY_PATH wins over RUNPATH), and keeps using it.
++// through the binary's DT_RPATH. If that SDL can't open the TV's display, or
++// the game died while starting it last time, the game starts itself again with
++// the TV's own SDL preloaded (LD_PRELOAD), and keeps using it.
 +
 +#include <stdbool.h>
 +

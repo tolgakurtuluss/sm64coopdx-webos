@@ -220,7 +220,8 @@ Most of sm64coopdx builds for ARM as is. These parts needed changes for webOS. T
 - **No libcurl:** the online update check is turned off.
 - **Phone page:** `webos_transfer.c` is a small web server on its own thread (port 47830, or the next free one) with a page built in from `webos_transfer_page.html`. Uploads are written to files first; mods are handed to sm64coopdx's own importer on the main thread, from the main menu only. `webos_rom.c` converts `.n64` and `.v64` dumps and checks the MD5 of the US ROM.
 - **Remote:** `gfx_sdl.c` maps the remote's keys to the game's default keyboard bindings while no menu, chat or text box is open, and remembers what each pressed key became so its release always matches.
-- **Bundled SDL with a way back:** the game's RUNPATH is `$ORIGIN/lib`, where SDL-webOS 2.30 sits. `webos_sdl.c` writes a marker before opening the display and removes it once the window is up. If the display can't be opened, or a start died with the marker still there, the game starts itself again with `LD_LIBRARY_PATH` set to the TV's libraries (which comes before RUNPATH) and remembers that in `use-tv-sdl`. Delete that file to try the bundled SDL again.
+- **Bundled SDL with a way back:** the game's DT_RPATH is `$ORIGIN/lib`, where SDL-webOS 2.30 sits (DT_RPATH, because webOS starts apps with `LD_LIBRARY_PATH` set to the TV's libraries, which would win over RUNPATH). `webos_sdl.c` writes a marker before opening the display and removes it once the window is up. If the display can't be opened, or a start died with the marker still there, the game starts itself again with the TV's own SDL in `LD_PRELOAD` and remembers that in `use-tv-sdl`. Delete that file to try the bundled SDL again.
+- **CoopNet in the log:** the CoopNet library is built with its logging on, and the game writes the lobbies it lists, each join and each error number to `sm64coopdx.log`.
 
 ## Release Process
 
