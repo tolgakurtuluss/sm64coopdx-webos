@@ -23,6 +23,10 @@ LUA_REPO=https://github.com/lua/lua
 LUA_REF=v5.3.6
 SDK_TAG=2026.11-webos
 SDK_URL=https://github.com/openlgtv/buildroot-nc4/releases/download/$SDK_TAG/arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz
+# webosbrew's SDL-webOS (the SDL that Moonlight TV ships), bundled in the app
+SDL_WEBOS_TAG=release-2.30.12-webos.6
+SDL_WEBOS_URL=https://github.com/webosbrew/SDL-webOS/releases/download/$SDL_WEBOS_TAG/SDL2-2.30.12-webos.tar.gz
+SDL_WEBOS_SHA256=63dc9ea268bdf64801fce5e0c19585ee6aaf79f0b08486c853c47f922385c698
 # ---------------------------------------------------------------------------
 
 mkdir -p "$WORK/src" "$DIST"
@@ -48,6 +52,16 @@ SYSROOT=$SDK/arm-webos-linux-gnueabi/sysroot
 mkdir -p "$WORK/bin"
 ln -sf "$SYSROOT/usr/bin/sdl2-config" "$WORK/bin/arm-webos-linux-gnueabi-sdl2-config"
 
+echo "==> SDL-webOS ($SDL_WEBOS_TAG)"
+SDL_WEBOS=$WORK/sdl-webos
+if [ ! -f "$SDL_WEBOS/lib/libSDL2-2.0.so.0" ]; then
+  curl -fL -o "$WORK/sdl-webos.tar.gz" "$SDL_WEBOS_URL"
+  echo "$SDL_WEBOS_SHA256  $WORK/sdl-webos.tar.gz" | sha256sum -c -
+  rm -rf "$SDL_WEBOS" && mkdir -p "$SDL_WEBOS"
+  tar xzf "$WORK/sdl-webos.tar.gz" -C "$SDL_WEBOS"
+  rm -f "$WORK/sdl-webos.tar.gz"
+fi
+
 echo "==> sources"
 fetch "$COOPNET_REPO"  "$COOPNET_REF"  "$WORK/src/coopnet"
 fetch "$LIBJUICE_REPO" "$LIBJUICE_REF" "$WORK/src/libjuice"
@@ -60,6 +74,8 @@ SDK="$SDK" SRC="$WORK/src" OUT="$WORK/deps" "$ROOT/scripts/build-deps.sh" >/dev/
 echo "==> patch + build sm64coopdx"
 cd "$WORK/src/sm64coopdx"
 git apply "$ROOT/patches/sm64coopdx-webos.patch"
+# the phone page is kept as HTML and built into the game as a C string
+python3 "$ROOT/scripts/embed-page.py" src/pc/webos_transfer_page.html src/pc/webos_transfer_page.h
 # the Makefile copies mods/ only when the folder is missing, so refresh it
 rm -rf build/us_pc/mods
 # Host tools (built with the host gcc) must not see the cross compiler env,
@@ -67,4 +83,4 @@ rm -rf build/us_pc/mods
 PATH="$WORK/bin:$SDK/bin:$PATH" make TARGET_WEBOS=1 WEBOS_DEPS="$WORK/deps/lib" -j"$JOBS"
 
 echo "==> package"
-"$ROOT/scripts/make-ipk.sh" "$WORK/src/sm64coopdx/build/us_pc" "$ROOT/webos" "$SDK" "$DIST" "$WORK/src"
+SDL_WEBOS="$SDL_WEBOS" "$ROOT/scripts/make-ipk.sh" "$WORK/src/sm64coopdx/build/us_pc" "$ROOT/webos" "$SDK" "$DIST" "$WORK/src"

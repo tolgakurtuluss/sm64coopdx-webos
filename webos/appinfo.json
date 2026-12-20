@@ -1,6 +1,6 @@
 {
   "id": "com.tk.sm64coopdx",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "vendor": "sm64coopdx webOS port",
   "type": "native",
   "main": "sm64coopdx",

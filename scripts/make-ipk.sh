@@ -29,6 +29,14 @@ for d in lang mods palettes dynos; do
 done
 cp "$META/appinfo.json" "$META/icon.png" "$META/largeIcon.png" "$APPDIR/"
 
+# webosbrew's SDL-webOS, found through the game's RUNPATH ($ORIGIN/lib); the
+# game falls back to the TV's own SDL if this one can't open the display
+if [ -n "${SDL_WEBOS:-}" ]; then
+  mkdir -p "$APPDIR/lib"
+  cp -L "$SDL_WEBOS/lib/libSDL2-2.0.so.0" "$APPDIR/lib/libSDL2-2.0.so.0"
+  chmod 755 "$APPDIR/lib/libSDL2-2.0.so.0"
+fi
+
 # license texts for everything in the binary (see THIRD_PARTY.md)
 L=$APPDIR/licenses
 mkdir -p "$L"
@@ -42,6 +50,9 @@ if [ -n "$SRC" ]; then
   # json.hpp only carries an SPDX tag, so write its MIT text with the holder it names
   { grep -m1 'SPDX-FileCopyrightText' "$SRC/sm64coopdx/src/pc/utils/json.hpp" | sed 's|^// SPDX-FileCopyrightText: |Copyright (c) |'
     echo; sed -n '/^Permission is hereby granted/,$p' "$ROOT/LICENSE" | sed '/^-----/,$d'; } > "$L/LICENSE-nlohmann-json-MIT.txt"
+  if [ -n "${SDL_WEBOS:-}" ]; then
+    cp "$SDL_WEBOS/share/licenses/SDL2/LICENSE.txt" "$L/LICENSE-SDL2-zlib.txt"
+  fi
   for f in "$L"/*; do [ -s "$f" ] || { echo "ERROR: empty license file $f" >&2; exit 1; }; done
 fi
 
@@ -69,7 +80,8 @@ while pos < len(data):
 assert list(members) == ['debian-binary', 'control.tar.gz', 'data.tar.gz'], members.keys()
 names = tarfile.open(fileobj=io.BytesIO(members['data.tar.gz'])).getnames()
 for need in (f'usr/palm/packages/{appid}/packageinfo.json', f'usr/palm/applications/{appid}/appinfo.json', f'usr/palm/applications/{appid}/sm64coopdx',
-             f'usr/palm/applications/{appid}/licenses/LICENSE-sm64coopdx-webos.txt', f'usr/palm/applications/{appid}/licenses/THIRD_PARTY.md'):
+             f'usr/palm/applications/{appid}/licenses/LICENSE-sm64coopdx-webos.txt', f'usr/palm/applications/{appid}/licenses/THIRD_PARTY.md',
+             f'usr/palm/applications/{appid}/lib/libSDL2-2.0.so.0'):
     assert need in names, need
 assert not any(n.lower().endswith(('.z64', '.n64', '.v64')) for n in names), 'ROM in package'
 ctrl = tarfile.open(fileobj=io.BytesIO(members['control.tar.gz'])).extractfile('control').read().decode()

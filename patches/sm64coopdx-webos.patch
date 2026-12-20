@@ -1,5 +1,5 @@
 diff --git a/Makefile b/Makefile
-index 9405b2b..7866cd9 100644
+index 9405b2b..ae95de2 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -35,6 +35,8 @@ TARGET_RPI ?= 0
@@ -48,17 +48,20 @@ index 9405b2b..7866cd9 100644
  else ifeq ($(TARGET_RPI),1)
    BACKEND_LDFLAGS += -lGLESv2
  else ifeq ($(TARGET_RK3588),1)
-@@ -808,6 +826,9 @@ ifeq ($(WINDOWS_BUILD),1)
+@@ -808,6 +826,12 @@ ifeq ($(WINDOWS_BUILD),1)
      LDFLAGS += -no-pie
    endif
    LDFLAGS += -T windows.ld
 +else ifeq ($(TARGET_WEBOS),1)
 +  # libstdc++/libgcc are linked statically: older TVs ship a much older libstdc++
 +  LDFLAGS := $(OPT_FLAGS) -lm $(BACKEND_LDFLAGS) -no-pie -static-libstdc++ -static-libgcc
++  # webosbrew's SDL-webOS is shipped in the app's lib/ folder; RUNPATH (not
++  # RPATH) so that LD_LIBRARY_PATH can still pick the TV's own SDL instead
++  LDFLAGS += -Wl,--enable-new-dtags -Wl,-rpath,'$$ORIGIN/lib'
  else ifeq ($(TARGET_RPI),1)
    LDFLAGS := $(OPT_FLAGS) -lm $(BACKEND_LDFLAGS) -no-pie
  else ifeq ($(TARGET_RK3588),1)
-@@ -858,6 +879,8 @@ LDFLAGS += -lz
+@@ -858,6 +882,8 @@ LDFLAGS += -lz
  # Update checker library
  ifeq ($(WINDOWS_BUILD),1)
    LDFLAGS += -lwininet
@@ -67,7 +70,7 @@ index 9405b2b..7866cd9 100644
  else
    LDFLAGS += -lcurl
  endif
-@@ -875,6 +898,8 @@ else ifeq ($(OSX_BUILD),1)
+@@ -875,6 +901,8 @@ else ifeq ($(OSX_BUILD),1)
    else
      LDFLAGS += -L./lib/lua/mac_intel/ -l lua53
    endif
@@ -76,7 +79,7 @@ index 9405b2b..7866cd9 100644
  else ifeq ($(TARGET_RPI),1)
  	ifneq (,$(findstring aarch64,$(machine)))
      LDFLAGS += -Llib/lua/linux -l:liblua53-arm64.a
-@@ -906,6 +931,8 @@ ifeq ($(COOPNET),1)
+@@ -906,6 +934,8 @@ ifeq ($(COOPNET),1)
        COOPNET_LIBS += ./lib/coopnet/mac_intel/libcoopnet.dylib
        COOPNET_LIBS += ./lib/coopnet/mac_intel/libjuice.1.6.2.dylib
      endif
@@ -85,7 +88,7 @@ index 9405b2b..7866cd9 100644
    else ifeq ($(TARGET_RPI),1)
      ifneq (,$(findstring aarch64,$(machine)))
        LDFLAGS += -Llib/coopnet/linux -l:libcoopnet-arm64.a -l:libjuice-arm64.a
-@@ -967,7 +994,9 @@ CFLAGS += -fPIE
+@@ -967,7 +997,9 @@ CFLAGS += -fPIE
  # Prevent a crash with -sopt
  export LANG := C
  
@@ -96,7 +99,7 @@ index 9405b2b..7866cd9 100644
    LDFLAGS += -latomic
  endif
  
-@@ -1024,6 +1053,14 @@ ifeq ($(LUA_UNSAFE),1)
+@@ -1024,6 +1056,14 @@ ifeq ($(LUA_UNSAFE),1)
  endif
  
  # Check for rpi option
@@ -111,7 +114,7 @@ index 9405b2b..7866cd9 100644
  ifeq ($(TARGET_RPI),1)
    CC_CHECK_CFLAGS += -DTARGET_RPI
    CFLAGS += -DTARGET_RPI
-@@ -1312,10 +1349,12 @@ $(ENDIAN_BITWIDTH): $(TOOLS_DIR)/determine-endian-bitwidth.c
+@@ -1312,10 +1352,12 @@ $(ENDIAN_BITWIDTH): $(TOOLS_DIR)/determine-endian-bitwidth.c
  $(SOUND_BIN_DIR)/sound_data.tbl: sound/sound_data_compressed.tbl
  	@$(PRINT) "$(GREEN)Decompressing:  $(BLUE)$@ $(NO_COL)\n"
  	$(V)$(PYTHON) $(TOOLS_DIR)/decompress.py sound/sound_data_compressed.tbl $(SOUND_BIN_DIR)/sound_data.tbl
@@ -124,7 +127,7 @@ index 9405b2b..7866cd9 100644
  
  $(SOUND_BIN_DIR)/bank_sets: sound/bank_sets_compressed
  	@$(PRINT) "$(GREEN)Decompressing:  $(BLUE)$@ $(NO_COL)\n"
-@@ -1330,6 +1369,7 @@ $(SOUND_BIN_DIR)/tbl_header: $(SOUND_BIN_DIR)/sound_data.ctl
+@@ -1330,6 +1372,7 @@ $(SOUND_BIN_DIR)/tbl_header: $(SOUND_BIN_DIR)/sound_data.ctl
  $(SOUND_BIN_DIR)/sequences.bin:
  	@$(PRINT) "$(GREEN)Decompressing:  $(BLUE)$@ $(NO_COL)\n"
  	$(V)$(PYTHON) $(TOOLS_DIR)/decompress.py sound/sequences_compressed.bin $(SOUND_BIN_DIR)/sequences.bin
@@ -195,10 +198,10 @@ index 76c93fc..e81aa30 100644
     - [geo_get_current_perspective](functions-7.md#geo_get_current_perspective)
 diff --git a/mods/webos-tv.lua b/mods/webos-tv.lua
 new file mode 100644
-index 0000000..cf2ad47
+index 0000000..c24153e
 --- /dev/null
 +++ b/mods/webos-tv.lua
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,136 @@
 +-- name: webOS TV
 +-- description: Helpers for playing on an LG webOS TV.\n\nShows a controls card for gamepads and the TV remote, an optional FPS meter, and what the game knows about the TV (Mods > webOS TV, or type /tv in chat).\n\nOnly active on the webOS build; other players' games ignore it.
 +
@@ -223,8 +226,10 @@ index 0000000..cf2ad47
 +    "  Right stick or C buttons: camera",
 +    "  ZL / L2: crouch      Start: pause",
 +    "TV remote",
-+    "  Arrows and OK: menus      Back: pause and go back",
-+    "  A gamepad is needed to move Mario",
++    "  Arrows: move      OK or Green: jump      Red: punch",
++    "  Yellow: crouch      Blue: camera mode",
++    "  2 4 6 8: camera      0 or Play: Start      Back: pause menu",
++    "  In menus: arrows and OK   (Options > Controls to turn off)",
 +}
 +
 +local sShowAtStart = mod_storage_load_bool("show_at_start", true)
@@ -500,7 +505,7 @@ index 914a258..8798429 100644
      }
  }
 diff --git a/src/pc/configfile.c b/src/pc/configfile.c
-index 2088913..9e5b0a3 100644
+index 2088913..8a5b702 100644
 --- a/src/pc/configfile.c
 +++ b/src/pc/configfile.c
 @@ -8,6 +8,9 @@
@@ -513,7 +518,7 @@ index 2088913..9e5b0a3 100644
  #include "cliopts.h"
  #include "gfx/gfx_screen_config.h"
  #include "gfx/gfx_window_manager_api.h"
-@@ -90,6 +93,11 @@ enum RefreshRateMode configFramerateMode          = RRM_AUTO;
+@@ -90,6 +93,13 @@ enum RefreshRateMode configFramerateMode          = RRM_AUTO;
  unsigned int configFrameLimit                     = 60;
  unsigned int configInterpolationMode              = 1;
  unsigned int configDrawDistance                   = 6;
@@ -521,21 +526,24 @@ index 2088913..9e5b0a3 100644
 +// Bumped when the TV defaults below change, so they are applied once to older config files.
 +#define WEBOS_DEFAULTS_VERSION 2
 +static unsigned int configWebosDefaults           = 0;
++// the remote plays the game (arrows move Mario) while no menu is open
++bool         configWebosRemoteGame                = true;
 +#endif
  // sound settings
  unsigned int configMasterVolume                   = 80; // 0 - MAX_VOLUME
  unsigned int configMusicVolume                    = MAX_VOLUME;
-@@ -255,6 +263,9 @@ static const struct ConfigOption options[] = {
+@@ -255,6 +265,10 @@ static const struct ConfigOption options[] = {
      {.name = "window_h",                       .type = CONFIG_TYPE_UINT, .uintValue = &configWindow.h},
      {.name = "vsync",                          .type = CONFIG_TYPE_BOOL, .boolValue = &configWindow.vsync},
      {.name = "msaa",                           .type = CONFIG_TYPE_UINT, .uintValue = &configWindow.msaa},
 +#ifdef TARGET_WEBOS
 +    {.name = "webos_defaults",                 .type = CONFIG_TYPE_UINT, .uintValue = &configWebosDefaults},
++    {.name = "webos_remote_game",              .type = CONFIG_TYPE_BOOL, .boolValue = &configWebosRemoteGame},
 +#endif
      // display settings
      {.name = "graphics_backend",               .type = CONFIG_TYPE_UINT, .uintValue = &configGraphicsBackend},
      {.name = "texture_filtering",              .type = CONFIG_TYPE_UINT, .uintValue = &configFiltering},
-@@ -886,6 +897,35 @@ void configfile_reset_keybinds(bool extra) {
+@@ -886,6 +900,35 @@ void configfile_reset_keybinds(bool extra) {
      }
  }
  
@@ -571,7 +579,7 @@ index 2088913..9e5b0a3 100644
  void configfile_load(void) {
      bool configReadError = false;
  #ifdef DEVELOPMENT
-@@ -898,6 +938,9 @@ void configfile_load(void) {
+@@ -898,6 +941,9 @@ void configfile_load(void) {
          configfile_save(configfile_backup_name());
      }
  #endif
@@ -581,6 +589,20 @@ index 2088913..9e5b0a3 100644
  }
  
  static void configfile_save_option(FILE *file, const struct ConfigOption *option, bool isSecret) {
+diff --git a/src/pc/configfile.h b/src/pc/configfile.h
+index bb57e6c..0af37b2 100644
+--- a/src/pc/configfile.h
++++ b/src/pc/configfile.h
+@@ -59,6 +59,9 @@ extern ConfigStick configStick;
+ extern enum GraphicsBackend configGraphicsBackend;
+ extern unsigned int configFiltering;
+ extern bool         configShowFPS;
++#ifdef TARGET_WEBOS
++extern bool         configWebosRemoteGame;
++#endif
+ extern bool         configShowPing;
+ extern enum RefreshRateMode configFramerateMode;
+ extern unsigned int configFrameLimit;
 diff --git a/src/pc/controller/controller_sdl.c b/src/pc/controller/controller_sdl.c
 index 29f48ea..5aa4355 100644
 --- a/src/pc/controller/controller_sdl.c
@@ -838,6 +860,101 @@ index aa53329..1dcaf64 100644
          return clamp(round_to_multiple_f(((f32)windowHeight / (f32)SCREEN_HEIGHT) / 4.0f, 0.5f), 0.5f, 1.5f);
      } else {
          switch (configDjuiScale) {
+diff --git a/src/pc/djui/djui_panel_controls.c b/src/pc/djui/djui_panel_controls.c
+index 9953b52..fde2bd0 100644
+--- a/src/pc/djui/djui_panel_controls.c
++++ b/src/pc/djui/djui_panel_controls.c
+@@ -37,6 +37,9 @@ void djui_panel_controls_create(struct DjuiBase* caller) {
+         djui_button_create(body, DLANG(CONTROLS, EXTRA_BINDS), DJUI_BUTTON_STYLE_NORMAL, djui_panel_controls_extra_create);
+         djui_button_create(body, DLANG(CONTROLS, ANALOG_STICK_OPTIONS), DJUI_BUTTON_STYLE_NORMAL, djui_panel_controls_analog_stick_options_create);
+         djui_checkbox_create(body, DLANG(CONTROLS, BACKGROUND_GAMEPAD), &configBackgroundGamepad, NULL);
++#ifdef TARGET_WEBOS
++        djui_checkbox_create(body, "Play with the TV remote", &configWebosRemoteGame, NULL);
++#endif
+ #ifndef HANDHELD
+         djui_checkbox_create(body, DLANG(CONTROLS, DISABLE_GAMEPADS), &configDisableGamepads, NULL);
+ #endif
+diff --git a/src/pc/djui/djui_panel_main.c b/src/pc/djui/djui_panel_main.c
+index 0a849bb..3f33170 100644
+--- a/src/pc/djui/djui_panel_main.c
++++ b/src/pc/djui/djui_panel_main.c
+@@ -1,4 +1,7 @@
+ #include "djui.h"
++#ifdef TARGET_WEBOS
++#include "pc/webos_transfer.h"
++#endif
+ #include "djui_panel.h"
+ #include "djui_panel_host.h"
+ #include "djui_panel_join.h"
+@@ -61,6 +64,17 @@ void djui_panel_main_create(struct DjuiBase* caller) {
+             djui_base_set_color(&message->base, 255, 255, 160, 255);
+             djui_text_set_alignment(message, DJUI_HALIGN_CENTER, DJUI_VALIGN_BOTTOM);
+         } else {
++#ifdef TARGET_WEBOS
++            // version plus where the phone page is (mods, saves, logs from a phone)
++            static char sVersionText[192];
++            const char* url = webos_transfer_url();
++            if (url[0]) {
++                snprintf(sVersionText, sizeof(sVersionText), "%s   Phone page %s  PIN %s", get_version(), url + (strncmp(url, "http://", 7) ? 0 : 7), webos_transfer_pin());
++            } else {
++                snprintf(sVersionText, sizeof(sVersionText), "%s", get_version());
++            }
++            struct DjuiText* version = djui_text_create(&panel->base, sVersionText);
++#else
+             struct DjuiText* version = djui_text_create(
+                 &panel->base,
+                 #ifdef COMPILE_TIME
+@@ -69,9 +83,14 @@ void djui_panel_main_create(struct DjuiBase* caller) {
+                     get_version()
+                 #endif
+             );
++#endif
+             djui_base_set_size_type(&version->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
+             djui_base_set_size(&version->base, 1.0f, 1.0f);
++#ifdef TARGET_WEBOS
++            djui_base_set_color(&version->base, 150, 150, 150, 255);
++#else
+             djui_base_set_color(&version->base, 50, 50, 50, 255);
++#endif
+             djui_text_set_alignment(version, configExCoopTheme ? DJUI_HALIGN_CENTER : DJUI_HALIGN_RIGHT, DJUI_VALIGN_BOTTOM);
+         }
+     }
+diff --git a/src/pc/djui/djui_panel_pause.c b/src/pc/djui/djui_panel_pause.c
+index 6a4c2ef..d070cd3 100644
+--- a/src/pc/djui/djui_panel_pause.c
++++ b/src/pc/djui/djui_panel_pause.c
+@@ -14,6 +14,9 @@
+ #include "pc/lua/smlua_hooks.h"
+ #include "game/object_helpers.h"
+ #include "behavior_table.h"
++#ifdef TARGET_WEBOS
++#include "pc/webos_transfer.h"
++#endif
+ 
+ bool gDjuiPanelPauseCreated = false;
+ 
+@@ -114,6 +117,21 @@ void djui_panel_pause_create(struct DjuiBase* caller) {
+         } else {
+             djui_button_create(body, DLANG(PAUSE, DISCONNECT), DJUI_BUTTON_STYLE_BACK, djui_panel_pause_quit);
+         }
++
++#ifdef TARGET_WEBOS
++        // where the phone page is: mods, save backups and logs from a phone
++        static char sPhoneText[192];
++        const char* url = webos_transfer_url();
++        if (url[0]) {
++            snprintf(sPhoneText, sizeof(sPhoneText), "Phone page  \\#ffe060\\PIN %s\\#dcdcdc\\\n%s", webos_transfer_pin(), url);
++            struct DjuiText* phone = djui_text_create(body, sPhoneText);
++            djui_base_set_size_type(&phone->base, DJUI_SVT_RELATIVE, DJUI_SVT_ABSOLUTE);
++            djui_base_set_size(&phone->base, 1.0f, 32 * 0.8125f * 2 + 8);
++            djui_base_set_color(&phone->base, 220, 220, 220, 255);
++            djui_text_set_alignment(phone, DJUI_HALIGN_CENTER, DJUI_VALIGN_CENTER);
++            djui_text_set_drop_shadow(phone, 64, 64, 64, 100);
++        }
++#endif
+     }
+ 
+     djui_panel_add(caller, panel, defaultBase);
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
 index ff35d03..b617605 100644
 --- a/src/pc/gfx/gfx_opengl.c
@@ -913,10 +1030,24 @@ index ff35d03..b617605 100644
      glDepthFunc(GL_LEQUAL);
      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 diff --git a/src/pc/gfx/gfx_sdl.c b/src/pc/gfx/gfx_sdl.c
-index be965e8..a9af4be 100644
+index be965e8..1cb5fea 100644
 --- a/src/pc/gfx/gfx_sdl.c
 +++ b/src/pc/gfx/gfx_sdl.c
-@@ -72,6 +72,11 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
+@@ -42,6 +42,13 @@
+ #include "pc/utils/misc.h"
+ #include "pc/mods/mod_import.h"
+ #include "pc/rom_checker.h"
++#ifdef TARGET_WEBOS
++#include "pc/djui/djui.h"
++#include "pc/djui/djui_panel.h"
++#include "pc/djui/djui_console.h"
++#include "pc/djui/djui_interactable.h"
++#include "pc/webos_sdl.h"
++#endif
+ 
+ #ifndef GL_MAX_SAMPLES
+ #define GL_MAX_SAMPLES 0x8D57
+@@ -72,6 +79,11 @@ static inline void gfx_sdl_set_vsync(const bool enabled) {
  }
  
  static void gfx_sdl_set_fullscreen(void) {
@@ -928,7 +1059,7 @@ index be965e8..a9af4be 100644
      if (configWindow.reset)
          configWindow.fullscreen = false;
      if (configWindow.fullscreen == IS_FULLSCREEN())
-@@ -86,6 +91,11 @@ static void gfx_sdl_set_fullscreen(void) {
+@@ -86,6 +98,11 @@ static void gfx_sdl_set_fullscreen(void) {
  }
  
  static void gfx_sdl_reset_dimension_and_pos(void) {
@@ -940,7 +1071,7 @@ index be965e8..a9af4be 100644
      if (configWindow.exiting_fullscreen) {
          configWindow.exiting_fullscreen = false;
          SDL_ShowCursor(0);
-@@ -110,14 +120,27 @@ static void gfx_sdl_reset_dimension_and_pos(void) {
+@@ -110,14 +127,30 @@ static void gfx_sdl_reset_dimension_and_pos(void) {
      gfx_sdl_set_vsync(configWindow.vsync);
  }
  
@@ -958,8 +1089,11 @@ index be965e8..a9af4be 100644
 +    // Let the game handle the remote's Back key instead of webOS closing the app
 +    SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
 +    SDL_SetHint("SDL_WEBOS_CURSOR_SLEEP_TIME", "5000");
-+#endif
++    webos_sdl_before_init();
++    if (SDL_Init(SDL_INIT_VIDEO) != 0) { webos_sdl_init_failed("SDL_Init"); }
++#else
      SDL_Init(SDL_INIT_VIDEO);
++#endif
 +#ifndef TARGET_WEBOS
 +    // On webOS text input is started only when a text box is focused,
 +    // otherwise the TV's on-screen keyboard could cover the game.
@@ -968,7 +1102,19 @@ index be965e8..a9af4be 100644
  
      if (configWindow.msaa > 0) {
          SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-@@ -151,6 +174,20 @@ static void gfx_sdl_init(const char *window_title) {
+@@ -144,6 +177,11 @@ static void gfx_sdl_init(const char *window_title) {
+         SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE
+     );
+     ctx = SDL_GL_CreateContext(wnd);
++#ifdef TARGET_WEBOS
++    if (!wnd) { webos_sdl_init_failed("SDL_CreateWindow"); }
++    else if (!ctx) { webos_sdl_init_failed("SDL_GL_CreateContext"); }
++    else { webos_sdl_init_ok(); }
++#endif
+ 
+     gfx_sdl_set_vsync(configWindow.vsync);
+ 
+@@ -151,6 +189,20 @@ static void gfx_sdl_init(const char *window_title) {
      if (configWindow.fullscreen) {
          SDL_ShowCursor(SDL_DISABLE);
      }
@@ -989,54 +1135,139 @@ index be965e8..a9af4be 100644
  
      controller_bind_init();
  }
-@@ -200,7 +237,21 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
+@@ -200,7 +252,79 @@ static void gfx_sdl_get_dimensions(uint32_t *width, uint32_t *height) {
      if (height) *height = h;
  }
  
 +#ifdef TARGET_WEBOS
-+// webOS remote keys from the TV's SDL2 (see SDL_webOS.h in the webOS SDK)
-+#define WEBOS_SCANCODE_BACK 482
-+static int webos_map_scancode(int scancode) {
-+    // Remote "Back" acts like Escape (pause menu / back in menus)
-+    // (older webOS SDLs report it as AC_BACK)
-+    if (scancode == WEBOS_SCANCODE_BACK || scancode == SDL_SCANCODE_AC_BACK) { return SDL_SCANCODE_ESCAPE; }
++// webOS remote keys (SDL_SCANCODE_WEBOS_* in webosbrew's SDL-webOS and LG's SDL)
++#define WEBOS_SCANCODE_BACK   482
++#define WEBOS_SCANCODE_RED    486
++#define WEBOS_SCANCODE_GREEN  487
++#define WEBOS_SCANCODE_YELLOW 488
++#define WEBOS_SCANCODE_BLUE   489
++#define WEBOS_SCANCODE_PAUSE  416
++#define WEBOS_MAX_SCANCODE    1024
++
++// What each pressed key was turned into, so its release matches its press
++// even if a menu opened in between.
++static int sWebosPressedAs[WEBOS_MAX_SCANCODE];
++static bool sWebosPressedInit = false;
++
++// While Mario is being played (no menu, chat or text box open) the remote
++// plays the game: arrows move Mario, OK and the colour keys are the action
++// buttons, 2/4/6/8 turn the camera and 0 or Play pauses. The keys they become
++// are the game's default keyboard bindings (Options > Controls).
++static int webos_game_key(int scancode) {
++    switch (scancode) {
++        case SDL_SCANCODE_UP:    return SDL_SCANCODE_W;      // stick
++        case SDL_SCANCODE_DOWN:  return SDL_SCANCODE_S;
++        case SDL_SCANCODE_LEFT:  return SDL_SCANCODE_A;
++        case SDL_SCANCODE_RIGHT: return SDL_SCANCODE_D;
++        case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SELECT:
++        case WEBOS_SCANCODE_GREEN:  return SDL_SCANCODE_L;   // A (jump)
++        case WEBOS_SCANCODE_RED:    return SDL_SCANCODE_COMMA; // B (punch)
++        case WEBOS_SCANCODE_YELLOW: return SDL_SCANCODE_K;   // Z (crouch)
++        case WEBOS_SCANCODE_BLUE:   return SDL_SCANCODE_RSHIFT; // R (camera mode)
++        case SDL_SCANCODE_2: case SDL_SCANCODE_KP_2: return SDL_SCANCODE_UP;    // C up
++        case SDL_SCANCODE_8: case SDL_SCANCODE_KP_8: return SDL_SCANCODE_DOWN;  // C down
++        case SDL_SCANCODE_4: case SDL_SCANCODE_KP_4: return SDL_SCANCODE_LEFT;  // C left
++        case SDL_SCANCODE_6: case SDL_SCANCODE_KP_6: return SDL_SCANCODE_RIGHT; // C right
++        case SDL_SCANCODE_0: case SDL_SCANCODE_KP_0:
++        case SDL_SCANCODE_AUDIOPLAY: case WEBOS_SCANCODE_PAUSE: return SDL_SCANCODE_SPACE; // Start
++    }
 +    return scancode;
++}
++
++static bool webos_remote_plays_game(void) {
++    return configWebosRemoteGame && gGameInited && !djui_panel_is_active() && !gDjuiChatBoxFocus
++        && !gDjuiConsoleFocus && gInteractableFocus == NULL && gInteractableBinding == NULL;
++}
++
++static int webos_map_scancode(int scancode, bool down) {
++    if (!sWebosPressedInit) {
++        for (int i = 0; i < WEBOS_MAX_SCANCODE; i++) { sWebosPressedAs[i] = -1; }
++        sWebosPressedInit = true;
++    }
++    if (scancode < 0 || scancode >= WEBOS_MAX_SCANCODE) { return scancode; }
++    if (!down && sWebosPressedAs[scancode] >= 0) {
++        int mapped = sWebosPressedAs[scancode];
++        sWebosPressedAs[scancode] = -1;
++        return mapped;
++    }
++    int mapped = scancode;
++    // Back acts like Escape: pause menu, or back in menus
++    // (older webOS SDLs report it as AC_BACK)
++    if (scancode == WEBOS_SCANCODE_BACK || scancode == SDL_SCANCODE_AC_BACK) {
++        mapped = SDL_SCANCODE_ESCAPE;
++    } else if (webos_remote_plays_game()) {
++        mapped = webos_game_key(scancode);
++    }
++    if (down) { sWebosPressedAs[scancode] = mapped; }
++    return mapped;
 +}
 +#endif
 +
  static void gfx_sdl_onkeydown(int scancode) {
 +#ifdef TARGET_WEBOS
-+    scancode = webos_map_scancode(scancode);
++    scancode = webos_map_scancode(scancode, true);
 +#endif
      const Uint8 *state = SDL_GetKeyboardState(NULL);
  
      if ((state[SDL_SCANCODE_LALT] || state[SDL_SCANCODE_RALT]) && state[SDL_SCANCODE_RETURN]) {
-@@ -214,6 +265,9 @@ static void gfx_sdl_onkeydown(int scancode) {
+@@ -214,6 +338,9 @@ static void gfx_sdl_onkeydown(int scancode) {
  }
  
  static void gfx_sdl_onkeyup(int scancode) {
 +#ifdef TARGET_WEBOS
-+    scancode = webos_map_scancode(scancode);
++    scancode = webos_map_scancode(scancode, false);
 +#endif
      if (kb_key_up)
          kb_key_up(translate_sdl_scancode(scancode));
  }
 diff --git a/src/pc/loading.c b/src/pc/loading.c
-index abefd82..16586f6 100644
+index abefd82..8156827 100644
 --- a/src/pc/loading.c
 +++ b/src/pc/loading.c
-@@ -187,9 +187,20 @@ void render_loading_screen(void) {
+@@ -9,6 +9,9 @@
+ #include "pc/utils/misc.h"
+ #include "pc/cliopts.h"
+ #include "rom_checker.h"
++#ifdef TARGET_WEBOS
++#include "webos_transfer.h"
++#endif
+ 
+ extern ALIGNED8 u8 texture_coopdx_logo[];
+ 
+@@ -187,9 +190,37 @@ void render_loading_screen(void) {
  void render_rom_setup_screen(void) {
      if (!sLoading) { init_loading_screen(); }
  
 +#ifdef TARGET_WEBOS
-+    loading_screen_set_segment_text("No rom detected.\nCopy your own Super Mario 64 (U) [!].z64 to a USB drive\n(top level or an \"sm64coopdx\" folder) and plug it into the TV.");
-+
-+    // keep looking while the screen is shown, so a USB drive can be plugged in now
++    // Show where the phone page is, and keep looking for a ROM on USB drives
++    // or one sent from the phone page while the screen is up.
++    char text[512] = "";
 +    u32 frames = 0;
 +    while (!gRomIsValid) {
++        if (frames % 120 == 0) {
++            const char *url = webos_transfer_url();
++            if (url[0]) {
++                snprintf(text, sizeof(text),
++                    "No ROM yet. Open \\#ffe060\\%s\\#dcdcdc\\ (PIN \\#ffe060\\%s\\#dcdcdc\\)\n"
++                    "on a phone on the same network and upload your\n"
++                    "Super Mario 64 (USA) ROM, or plug in a USB drive that has it.",
++                    url, webos_transfer_pin());
++            } else {
++                snprintf(text, sizeof(text),
++                    "No ROM yet. Connect the TV to your network to upload it\n"
++                    "from a phone, or plug in a USB drive that has your\n"
++                    "Super Mario 64 (USA) ROM.");
++            }
++            loading_screen_set_segment_text(text);
++            if (frames > 0) { main_rom_handler(); }
++        }
++        frames++;
 +        gWindowApi->main_loop(loading_screen_produce_one_frame);
-+        if (++frames % 120 == 0) { main_rom_handler(); }
 +    }
 +#else
      loading_screen_set_segment_text("No rom detected, drag & drop Super Mario 64 (U) [!].z64 on to this screen");
@@ -1194,12 +1425,17 @@ index 5b5ac42..df115b8 100644
          } else if (sNetworkType == NT_CLIENT) {
              LOG_INFO("Join lobby");
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
-index 0d4f9f7..8a63a41 100644
+index 0d4f9f7..1e2705b 100644
 --- a/src/pc/pc_main.c
 +++ b/src/pc/pc_main.c
-@@ -19,6 +19,9 @@
+@@ -18,7 +18,14 @@
+ 
  #include "rom_assets.h"
  #include "rom_checker.h"
++#ifdef TARGET_WEBOS
++#include "webos_transfer.h"
++#include "webos_rom.h"
++#endif
  #include "pc_main.h"
 +#ifdef TARGET_WEBOS
 +#include "webos_info.h"
@@ -1207,7 +1443,17 @@ index 0d4f9f7..8a63a41 100644
  #include "loading.h"
  #include "cliopts.h"
  #include "configfile.h"
-@@ -526,6 +529,20 @@ int main(int argc, char *argv[]) {
+@@ -380,6 +387,9 @@ void *audio_thread(UNUSED void *arg) {
+ }
+ 
+ void produce_one_frame(void) {
++#ifdef TARGET_WEBOS
++    webos_transfer_update();
++#endif
+     CTX_EXTENT(CTX_NETWORK, network_update);
+ 
+     CTX_EXTENT(CTX_INTERP, patch_interpolations_before);
+@@ -526,6 +536,28 @@ int main(int argc, char *argv[]) {
      fs_init(gCLIOpts.savePath[0] ? gCLIOpts.savePath : sys_user_path());
  #endif
  
@@ -1215,13 +1461,21 @@ index 0d4f9f7..8a63a41 100644
 +    // webOS starts the app with no console: keep a log next to the save files
 +    {
 +        char logPath[SYS_MAX_PATH];
++        char prevLogPath[SYS_MAX_PATH];
 +        snprintf(logPath, sizeof(logPath), "%s/sm64coopdx.log", sys_user_path());
++        // keep the launch before for bug reports (the phone page offers both)
++        snprintf(prevLogPath, sizeof(prevLogPath), "%s/sm64coopdx-previous.log", sys_user_path());
++        rename(logPath, prevLogPath);
 +        if (freopen(logPath, "w", stdout) != NULL) {
 +            setvbuf(stdout, NULL, _IOLBF, 0);
 +            dup2(fileno(stdout), fileno(stderr));
 +        }
 +        printf("sm64coopdx webOS start, user path %s\n", sys_user_path());
 +        webos_info_init();
++        // saves restored from the phone page are put in place before they're read
++        webos_transfer_apply_pending_restore(fs_get_write_path(""));
++        webos_rom_set_user_path(fs_get_write_path(""));
++        webos_transfer_start(fs_get_write_path(""));
 +    }
 +#endif
 +
@@ -1299,7 +1553,7 @@ index 2eba403..c255c6b 100644
      if ('\0' != path[0]) { return path; }
  
 diff --git a/src/pc/rom_checker.cpp b/src/pc/rom_checker.cpp
-index 345bd09..0f8d047 100644
+index 345bd09..0bf5cb0 100644
 --- a/src/pc/rom_checker.cpp
 +++ b/src/pc/rom_checker.cpp
 @@ -79,7 +79,14 @@ static bool is_rom_valid(const std::string romPath) {
@@ -1317,19 +1571,112 @@ index 345bd09..0f8d047 100644
          std::string path = entry.path().generic_string();
          if (path_ends_with(path.c_str(), ".z64")) {
              if (is_rom_valid(path)) { return true; }
-@@ -93,9 +100,40 @@ void legacy_folder_handler(void) {
+@@ -93,9 +100,131 @@ void legacy_folder_handler(void) {
      rename_tmp_folder();
  }
  
 +#ifdef TARGET_WEBOS
 +// Extra places to look for the user's own ROM on an LG TV: the TV's internal
-+// storage and the top level (or an "sm64coopdx" folder) of each USB drive.
++// storage, and on each USB drive its top level, an "sm64coopdx" or
++// "Super Mario 64" folder, and RetroArch's roms/n64 folders. ROMs in .n64 or
++// .v64 byte order are converted; a valid one is copied into the user folder.
++} // extern "C"
++#include <set>
++#include <algorithm>
++extern "C" {
++#include "webos_rom.h"
++}
++
++static std::set<std::string> sWebosRejected;
++
++static std::string lower_copy(std::string s) {
++    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)std::tolower(c); });
++    return s;
++}
++
++static bool webos_is_rom_name(const std::string &name, bool needMario) {
++    std::string l = lower_copy(name);
++    bool ext = path_ends_with(l.c_str(), ".z64") || path_ends_with(l.c_str(), ".n64") || path_ends_with(l.c_str(), ".v64");
++    if (!ext) { return false; }
++    return !needMario || l.find("mario") != std::string::npos;
++}
++
++static bool webos_try_rom_file(const std::filesystem::path &p) {
++    std::error_code ec;
++    if (!std::filesystem::is_regular_file(p, ec)) { return false; }
++    uintmax_t size = std::filesystem::file_size(p, ec);
++    if (ec || size != WEBOS_ROM_SIZE) { return false; }
++    std::string key = p.generic_string();
++    if (sWebosRejected.count(key)) { return false; }
++    char err[256] = "";
++    if (!webos_rom_import_file(key.c_str(), err, sizeof(err))) {
++        printf("webOS: skipped %s: %s\n", key.c_str(), err);
++        sWebosRejected.insert(key);
++        return false;
++    }
++    printf("webOS: found ROM %s\n", key.c_str());
++    return scan_path_for_rom(fs_get_write_path(""));
++}
++
++static bool webos_scan_dir(const std::filesystem::path &dir, int depth, bool needMario) {
++    std::error_code ec;
++    if (!std::filesystem::is_directory(dir, ec)) { return false; }
++    std::vector<std::filesystem::path> subdirs;
++    for (const auto &entry: std::filesystem::directory_iterator(dir, ec)) {
++        std::error_code ec2;
++        std::string name = entry.path().filename().generic_string();
++        if (entry.is_directory(ec2)) {
++            if (depth > 0) { subdirs.push_back(entry.path()); }
++        } else if (webos_is_rom_name(name, needMario)) {
++            if (webos_try_rom_file(entry.path())) { return true; }
++        }
++    }
++    for (const auto &sub: subdirs) {
++        if (webos_scan_dir(sub, depth - 1, needMario)) { return true; }
++    }
++    return false;
++}
++
++// Finds a child folder by name, ignoring upper/lower case.
++static std::filesystem::path webos_child_nocase(const std::filesystem::path &dir, const char *name) {
++    std::error_code ec;
++    std::string want = lower_copy(name);
++    for (const auto &entry: std::filesystem::directory_iterator(dir, ec)) {
++        std::error_code ec2;
++        if (entry.is_directory(ec2) && lower_copy(entry.path().filename().generic_string()) == want) {
++            return entry.path();
++        }
++    }
++    return std::filesystem::path();
++}
++
++static bool webos_scan_drive(const std::filesystem::path &root) {
++    if (webos_scan_dir(root, 0, false)) { return true; }
++    static const char *sFolders[] = { "sm64coopdx", "Super Mario 64", NULL };
++    for (int i = 0; sFolders[i] != NULL; i++) {
++        std::filesystem::path p = webos_child_nocase(root, sFolders[i]);
++        if (!p.empty() && webos_scan_dir(p, 0, false)) { return true; }
++    }
++    // RetroArch layout: roms/n64 or roms/nintendo64, ROM names containing "mario"
++    std::filesystem::path roms = webos_child_nocase(root, "roms");
++    if (!roms.empty()) {
++        static const char *sN64[] = { "n64", "nintendo64", "Nintendo 64", NULL };
++        for (int i = 0; sN64[i] != NULL; i++) {
++            std::filesystem::path p = webos_child_nocase(roms, sN64[i]);
++            if (!p.empty() && webos_scan_dir(p, 2, true)) { return true; }
++        }
++    }
++    return false;
++}
++
 +static bool webos_scan_extra_paths(void) {
++    // ROMs in other byte orders or with other names in the user folder itself
++    if (webos_scan_dir(fs_get_write_path(""), 0, false)) { return true; }
 +    static const char *sFixed[] = {
 +        "/media/internal", "/media/internal/sm64coopdx", "/media/internal/downloads", NULL
 +    };
 +    for (int i = 0; sFixed[i] != NULL; i++) {
-+        if (scan_path_for_rom(sFixed[i])) { return true; }
++        if (webos_scan_dir(sFixed[i], 0, false)) { return true; }
 +    }
 +    std::error_code ec;
 +    if (!std::filesystem::is_directory("/tmp/usb", ec)) { return false; }
@@ -1339,14 +1686,12 @@ index 345bd09..0f8d047 100644
 +        for (const auto &part: std::filesystem::directory_iterator(dev.path(), ec2)) {
 +            std::error_code ec3;
 +            if (!part.is_directory(ec3)) { continue; }
-+            std::string root = part.path().generic_string();
-+            if (scan_path_for_rom(root.c_str())) { return true; }
-+            std::string sub = root + "/sm64coopdx";
-+            if (scan_path_for_rom(sub.c_str())) { return true; }
++            if (webos_scan_drive(part.path())) { return true; }
 +        }
 +    }
 +    return false;
 +}
++extern "C" {
 +#endif
 +
  bool main_rom_handler(void) {
@@ -1577,6 +1922,1671 @@ index 0000000..52d0f0a
 +#endif
 +
 +#endif
+diff --git a/src/pc/webos_rom.c b/src/pc/webos_rom.c
+new file mode 100644
+index 0000000..d1aacb3
+--- /dev/null
++++ b/src/pc/webos_rom.c
+@@ -0,0 +1,123 @@
++// ROM helpers for the LG webOS build (see webos_rom.h).
++// Part of the sm64coopdx webOS port, MIT License.
++#ifdef TARGET_WEBOS
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <sys/stat.h>
++
++#include "webos_rom.h"
++#include "utils/md5.h"
++
++// MD5 of Super Mario 64 (USA) in .z64 order, the only ROM sm64coopdx loads.
++static const char* sUsMd5 = "20b854b239203baf6c961b850a4a51a2";
++static char sTarget[1024] = "";
++
++void webos_rom_set_user_path(const char* userPath) {
++    size_t len = strlen(userPath);
++    snprintf(sTarget, sizeof(sTarget), "%s%s%s", userPath,
++             (len > 0 && userPath[len - 1] == '/') ? "" : "/", WEBOS_ROM_NAME);
++}
++
++const char* webos_rom_target_path(void) {
++    return sTarget;
++}
++
++const char* webos_rom_to_z64(unsigned char* d, size_t size) {
++    if (size < 4) { return NULL; }
++    if (d[0] == 0x80 && d[1] == 0x37 && d[2] == 0x12 && d[3] == 0x40) { return "z64"; }
++    if (d[0] == 0x37 && d[1] == 0x80 && d[2] == 0x40 && d[3] == 0x12) {
++        for (size_t i = 0; i + 1 < size; i += 2) {
++            unsigned char t = d[i]; d[i] = d[i + 1]; d[i + 1] = t;
++        }
++        return "v64";
++    }
++    if (d[0] == 0x40 && d[1] == 0x12 && d[2] == 0x37 && d[3] == 0x80) {
++        for (size_t i = 0; i + 3 < size; i += 4) {
++            unsigned char a = d[i], b = d[i + 1];
++            d[i] = d[i + 3]; d[i + 1] = d[i + 2]; d[i + 2] = b; d[i + 3] = a;
++        }
++        return "n64";
++    }
++    return NULL;
++}
++
++static void md5_hex(const unsigned char* data, size_t size, char out[33]) {
++    MD5_CTX ctx;
++    unsigned char sum[16];
++    MD5_Init(&ctx);
++    MD5_Update(&ctx, data, (unsigned long)size);
++    MD5_Final(sum, &ctx);
++    for (int i = 0; i < 16; i++) { snprintf(out + i * 2, 3, "%02x", sum[i]); }
++}
++
++bool webos_rom_import_data(unsigned char* data, size_t size, char* err, size_t errSize) {
++    if (sTarget[0] == '\0') {
++        snprintf(err, errSize, "The game's folder isn't ready yet.");
++        return false;
++    }
++    if (size != WEBOS_ROM_SIZE) {
++        snprintf(err, errSize, "This file is %zu bytes; a Super Mario 64 ROM is 8 MB (8388608 bytes).", size);
++        return false;
++    }
++    const char* order = webos_rom_to_z64(data, size);
++    if (!order) {
++        snprintf(err, errSize, "This file doesn't look like an N64 ROM.");
++        return false;
++    }
++    char hex[33];
++    md5_hex(data, size, hex);
++    if (strcmp(hex, sUsMd5) != 0) {
++        snprintf(err, errSize, "This isn't the Super Mario 64 (USA) ROM that sm64coopdx needs (MD5 %s). Japanese, European and modified ROMs don't work.", hex);
++        return false;
++    }
++
++    char tmp[1100];
++    snprintf(tmp, sizeof(tmp), "%s.part", sTarget);
++    FILE* f = fopen(tmp, "wb");
++    if (!f) {
++        snprintf(err, errSize, "Couldn't write the ROM to the TV.");
++        return false;
++    }
++    bool ok = fwrite(data, 1, size, f) == size;
++    ok = (fclose(f) == 0) && ok;
++    if (!ok || rename(tmp, sTarget) != 0) {
++        unlink(tmp);
++        snprintf(err, errSize, "Couldn't write the ROM to the TV (is it full?).");
++        return false;
++    }
++    printf("webOS: ROM saved as %s (was in %s order)\n", sTarget, order);
++    return true;
++}
++
++bool webos_rom_import_file(const char* src, char* err, size_t errSize) {
++    struct stat st;
++    if (stat(src, &st) != 0 || !S_ISREG(st.st_mode)) {
++        snprintf(err, errSize, "The file can't be read.");
++        return false;
++    }
++    if ((size_t)st.st_size != WEBOS_ROM_SIZE) {
++        snprintf(err, errSize, "This file is %lld bytes; a Super Mario 64 ROM is 8 MB.", (long long)st.st_size);
++        return false;
++    }
++    unsigned char* data = malloc(WEBOS_ROM_SIZE);
++    if (!data) {
++        snprintf(err, errSize, "Not enough memory to check the ROM.");
++        return false;
++    }
++    FILE* f = fopen(src, "rb");
++    bool ok = f && fread(data, 1, WEBOS_ROM_SIZE, f) == WEBOS_ROM_SIZE;
++    if (f) { fclose(f); }
++    if (!ok) {
++        free(data);
++        snprintf(err, errSize, "The file can't be read.");
++        return false;
++    }
++    ok = webos_rom_import_data(data, WEBOS_ROM_SIZE, err, errSize);
++    free(data);
++    return ok;
++}
++
++#endif
+diff --git a/src/pc/webos_rom.h b/src/pc/webos_rom.h
+new file mode 100644
+index 0000000..6ad5e7c
+--- /dev/null
++++ b/src/pc/webos_rom.h
+@@ -0,0 +1,31 @@
++#ifndef WEBOS_ROM_H
++#define WEBOS_ROM_H
++
++// ROM helpers for the LG webOS build: byte order conversion, checking a dump
++// against the supported US ROM, and copying it into the game's user folder.
++
++#include <stdbool.h>
++#include <stddef.h>
++
++#define WEBOS_ROM_SIZE (8 * 1024 * 1024)
++#define WEBOS_ROM_NAME "baserom.us.z64"
++
++#ifdef TARGET_WEBOS
++// Converts a ROM image in .n64 (little-endian) or .v64 (byte-swapped) order to
++// .z64 (big-endian) order in place. Returns the order it found ("z64", "v64",
++// "n64") or NULL if the data doesn't start like an N64 ROM.
++const char* webos_rom_to_z64(unsigned char* data, size_t size);
++
++// Reads a ROM file of any byte order, checks it is the supported US dump and
++// writes it as baserom.us.z64 in the user folder. On failure fills err.
++bool webos_rom_import_file(const char* src, char* err, size_t errSize);
++
++// Same as above for data already in memory (converted in place).
++bool webos_rom_import_data(unsigned char* data, size_t size, char* err, size_t errSize);
++
++// Path of the user folder copy, set once the folder is known.
++void webos_rom_set_user_path(const char* userPath);
++const char* webos_rom_target_path(void);
++#endif
++
++#endif
+diff --git a/src/pc/webos_sdl.c b/src/pc/webos_sdl.c
+new file mode 100644
+index 0000000..91da7e7
+--- /dev/null
++++ b/src/pc/webos_sdl.c
+@@ -0,0 +1,118 @@
++// Choosing between the bundled SDL-webOS and the TV's own SDL (see webos_sdl.h).
++// Part of the sm64coopdx webOS port, MIT License.
++#ifdef TARGET_WEBOS
++#define _GNU_SOURCE
++#include <dlfcn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <errno.h>
++#include <SDL2/SDL.h>
++
++#include "webos_sdl.h"
++#include "platform.h"
++
++#define ENV_TV_SDL "SM64COOPDX_TV_SDL"
++
++static void user_file(char* out, size_t size, const char* name) {
++    const char* dir = sys_user_path();
++    size_t len = strlen(dir);
++    snprintf(out, size, "%s%s%s", dir, (len && dir[len - 1] == '/') ? "" : "/", name);
++}
++
++static bool file_exists(const char* path) {
++    return access(path, F_OK) == 0;
++}
++
++// true when SDL comes from the app's own lib/ folder
++static bool using_bundled_sdl(char* where, size_t size) {
++    Dl_info info;
++    memset(&info, 0, sizeof(info));
++    if (!dladdr((void*)SDL_Init, &info) || !info.dli_fname) {
++        snprintf(where, size, "unknown");
++        return false;
++    }
++    snprintf(where, size, "%s", info.dli_fname);
++    char exe[1024] = "";
++    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
++    if (n <= 0) { return false; }
++    exe[n] = '\0';
++    char* slash = strrchr(exe, '/');
++    if (!slash) { return false; }
++    *slash = '\0';
++    return strncmp(info.dli_fname, exe, strlen(exe)) == 0;
++}
++
++static void restart_on_tv_sdl(void) {
++    // the same command line as this start
++    static char cmd[8192];
++    char* argv[64];
++    int argc = 0;
++    int fd = open("/proc/self/cmdline", O_RDONLY);
++    ssize_t len = fd >= 0 ? read(fd, cmd, sizeof(cmd) - 1) : -1;
++    if (fd >= 0) { close(fd); }
++    if (len > 0) {
++        cmd[len] = '\0';
++        for (char* p = cmd; p < cmd + len && argc < 63; p += strlen(p) + 1) { argv[argc++] = p; }
++    }
++    argv[argc] = NULL;
++    if (argc == 0) { return; }
++
++    const char* old = getenv("LD_LIBRARY_PATH");
++    char path[2048];
++    snprintf(path, sizeof(path), "/usr/lib:/lib%s%s", old && *old ? ":" : "", old ? old : "");
++    setenv("LD_LIBRARY_PATH", path, 1);
++    setenv(ENV_TV_SDL, "1", 1);
++    printf("webOS: starting again with the TV's own SDL\n");
++    fflush(stdout);
++    execv("/proc/self/exe", argv);
++    printf("webOS: couldn't start again (%s)\n", strerror(errno));
++}
++
++void webos_sdl_before_init(void) {
++    char where[1024];
++    bool bundled = using_bundled_sdl(where, sizeof(where));
++    SDL_version v;
++    SDL_GetVersion(&v);
++    printf("webOS: SDL %d.%d.%d from %s%s\n", v.major, v.minor, v.patch, where,
++           getenv(ENV_TV_SDL) ? " (TV's own SDL chosen)" : "");
++    if (!bundled || getenv(ENV_TV_SDL)) { return; }
++
++    char useTv[1100], trying[1100];
++    user_file(useTv, sizeof(useTv), "use-tv-sdl");
++    user_file(trying, sizeof(trying), "sdl-starting");
++    if (file_exists(trying)) {
++        // the last start died while the bundled SDL was opening the display
++        rename(trying, useTv);
++        printf("webOS: the bundled SDL didn't finish starting last time\n");
++    }
++    if (file_exists(useTv)) {
++        restart_on_tv_sdl();
++        return;
++    }
++    FILE* f = fopen(trying, "w");
++    if (f) { fclose(f); }
++}
++
++void webos_sdl_init_failed(const char* what) {
++    printf("webOS: %s failed: %s\n", what, SDL_GetError());
++    char where[1024];
++    if (!using_bundled_sdl(where, sizeof(where)) || getenv(ENV_TV_SDL)) { return; }
++    char useTv[1100], trying[1100];
++    user_file(useTv, sizeof(useTv), "use-tv-sdl");
++    user_file(trying, sizeof(trying), "sdl-starting");
++    unlink(trying);
++    FILE* f = fopen(useTv, "w");
++    if (f) { fclose(f); }
++    restart_on_tv_sdl();
++}
++
++void webos_sdl_init_ok(void) {
++    char trying[1100];
++    user_file(trying, sizeof(trying), "sdl-starting");
++    unlink(trying);
++}
++
++#endif
+diff --git a/src/pc/webos_sdl.h b/src/pc/webos_sdl.h
+new file mode 100644
+index 0000000..31191a1
+--- /dev/null
++++ b/src/pc/webos_sdl.h
+@@ -0,0 +1,17 @@
++#ifndef WEBOS_SDL_H
++#define WEBOS_SDL_H
++
++// The webOS build ships webosbrew's SDL-webOS next to the game (lib/), found
++// through the binary's RUNPATH. If that SDL can't open the TV's display, or
++// the game died while starting it last time, the game starts itself again on
++// the TV's own SDL (LD_LIBRARY_PATH wins over RUNPATH), and keeps using it.
++
++#include <stdbool.h>
++
++#ifdef TARGET_WEBOS
++void webos_sdl_before_init(void);   // may restart the game on the TV's SDL
++void webos_sdl_init_failed(const char* what);  // restarts on the TV's SDL if possible
++void webos_sdl_init_ok(void);
++#endif
++
++#endif
+diff --git a/src/pc/webos_transfer.c b/src/pc/webos_transfer.c
+new file mode 100644
+index 0000000..b05d5e4
+--- /dev/null
++++ b/src/pc/webos_transfer.c
+@@ -0,0 +1,824 @@
++// The phone page of the LG webOS build (see webos_transfer.h).
++// Part of the sm64coopdx webOS port, MIT License.
++#ifdef TARGET_WEBOS
++
++#include <stdio.h>
++#include <stdarg.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <ctype.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <time.h>
++#include <unistd.h>
++#include <dirent.h>
++#include <pthread.h>
++#include <ifaddrs.h>
++#include <netinet/in.h>
++#include <arpa/inet.h>
++#include <sys/socket.h>
++#include <sys/select.h>
++#include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <sys/time.h>
++
++#include "webos_transfer.h"
++#include "webos_transfer_page.h"
++#include "webos_rom.h"
++#include "webos_info.h"
++#include "rom_checker.h"
++#include "pc_main.h"
++#include "utils/miniz/miniz.h"
++#include "mods/mods.h"
++#include "mods/mod_import.h"
++#include "network/network.h"
++#include "network/version.h"
++#include "djui/djui_popup.h"
++
++#define MAX_HEADER      8192
++#define MAX_ROM_UPLOAD  (64u * 1024 * 1024)
++#define MAX_MOD_UPLOAD  (512u * 1024 * 1024)
++#define MAX_SAVE_UPLOAD (16u * 1024 * 1024)
++#define MAX_PENDING     16
++#define PIN_TRIES       5
++#define PIN_LOCK_SECS   60
++
++static char sUserPath[1024] = "";
++static char sModsPath[1100] = "";
++static char sInboxPath[1100] = "";
++static char sRestorePath[1100] = "";
++static char sPin[8] = "";
++static char sUrl[64] = "";
++static char sLine[160] = "";
++static int sPort = 0;
++static bool sStarted = false;
++
++static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
++static char sPending[MAX_PENDING][1400];   // mod files waiting for the main menu
++static int sPendingCount = 0;
++static char sPopup[256] = "";             // shown by the main thread
++static bool sRefreshMods = false;
++static bool sQuitRequested = false;
++static int sBadPins = 0;
++static time_t sLockedUntil = 0;
++
++//////////////////////
++// small file helpers //
++//////////////////////
++
++static void path_join(char* out, size_t outSize, const char* a, const char* b) {
++    size_t len = strlen(a);
++    snprintf(out, outSize, "%s%s%s", a, (len > 0 && a[len - 1] == '/') ? "" : "/", b);
++}
++
++static long long file_size(const char* path) {
++    struct stat st;
++    if (stat(path, &st) != 0) { return -1; }
++    return (long long)st.st_size;
++}
++
++static bool is_dir(const char* path) {
++    struct stat st;
++    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
++}
++
++// a plain file or folder name: no separators, not hidden, not "." or ".."
++static bool safe_name(const char* name) {
++    if (!name || !name[0] || name[0] == '.' || strlen(name) > 200) { return false; }
++    for (const char* c = name; *c; c++) {
++        if (*c == '/' || *c == '\\' || (unsigned char)*c < 0x20) { return false; }
++    }
++    return true;
++}
++
++static bool ends_with_nocase(const char* s, const char* suffix) {
++    size_t a = strlen(s), b = strlen(suffix);
++    return a >= b && strcasecmp(s + a - b, suffix) == 0;
++}
++
++static int remove_tree(const char* path) {
++    struct stat st;
++    if (lstat(path, &st) != 0) { return -1; }
++    if (S_ISDIR(st.st_mode)) {
++        DIR* d = opendir(path);
++        if (d) {
++            struct dirent* e;
++            while ((e = readdir(d)) != NULL) {
++                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) { continue; }
++                char child[2048];
++                path_join(child, sizeof(child), path, e->d_name);
++                remove_tree(child);
++            }
++            closedir(d);
++        }
++        return rmdir(path);
++    }
++    return unlink(path);
++}
++
++static unsigned long long free_bytes(const char* path) {
++    struct statvfs vfs;
++    if (statvfs(path, &vfs) != 0) { return 0; }
++    return (unsigned long long)vfs.f_bavail * (unsigned long long)vfs.f_frsize;
++}
++
++/////////////
++// network //
++/////////////
++
++static bool private_ipv4(uint32_t hostOrder) {
++    uint8_t a = hostOrder >> 24, b = (hostOrder >> 16) & 0xff;
++    return a == 10 || a == 127 || (a == 172 && b >= 16 && b <= 31)
++        || (a == 192 && b == 168) || (a == 169 && b == 254);
++}
++
++static void refresh_url(void) {
++    char ip[INET_ADDRSTRLEN] = "";
++    struct ifaddrs* list = NULL;
++    if (getifaddrs(&list) == 0) {
++        for (struct ifaddrs* ifa = list; ifa; ifa = ifa->ifa_next) {
++            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) { continue; }
++            struct sockaddr_in* sin = (struct sockaddr_in*)ifa->ifa_addr;
++            uint32_t addr = ntohl(sin->sin_addr.s_addr);
++            if ((addr >> 24) == 127 || !private_ipv4(addr)) { continue; }
++            inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip));
++            // prefer wired and wireless LAN over other interfaces
++            if (!strncmp(ifa->ifa_name, "eth", 3) || !strncmp(ifa->ifa_name, "wlan", 4)) { break; }
++        }
++        freeifaddrs(list);
++    }
++    pthread_mutex_lock(&sLock);
++    if (ip[0] && sPort) {
++        snprintf(sUrl, sizeof(sUrl), "http://%s:%d", ip, sPort);
++        snprintf(sLine, sizeof(sLine), "Phone page: %s   PIN %s", sUrl, sPin);
++    } else {
++        sUrl[0] = '\0';
++        snprintf(sLine, sizeof(sLine), "Phone page: waiting for the TV's network");
++    }
++    pthread_mutex_unlock(&sLock);
++}
++
++static bool send_all(int fd, const void* data, size_t len) {
++    const char* p = data;
++    while (len > 0) {
++        ssize_t n = send(fd, p, len, MSG_NOSIGNAL);
++        if (n <= 0) {
++            if (n < 0 && errno == EINTR) { continue; }
++            return false;
++        }
++        p += n;
++        len -= (size_t)n;
++    }
++    return true;
++}
++
++static void send_response(int fd, int code, const char* type, const void* body, size_t len, const char* extraHeaders) {
++    const char* status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized"
++                       : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 413 ? "Payload Too Large"
++                       : code == 429 ? "Too Many Requests" : code == 507 ? "Insufficient Storage" : "Error";
++    char head[768];
++    int n = snprintf(head, sizeof(head),
++        "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
++        "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
++        "Referrer-Policy: no-referrer\r\nConnection: close\r\n%s\r\n",
++        code, status, type, len, extraHeaders ? extraHeaders : "");
++    if (n > 0 && send_all(fd, head, (size_t)n) && len > 0) {
++        send_all(fd, body, len);
++    }
++}
++
++static void send_text(int fd, int code, const char* text) {
++    send_response(fd, code, "text/plain; charset=utf-8", text, strlen(text), NULL);
++}
++
++// JSON string escaping into a growing buffer
++struct Buf { char* data; size_t len, cap; };
++
++static void buf_add(struct Buf* b, const char* s, size_t n) {
++    if (b->len + n + 1 > b->cap) {
++        size_t cap = b->cap ? b->cap * 2 : 4096;
++        while (cap < b->len + n + 1) { cap *= 2; }
++        char* d = realloc(b->data, cap);
++        if (!d) { return; }
++        b->data = d;
++        b->cap = cap;
++    }
++    memcpy(b->data + b->len, s, n);
++    b->len += n;
++    b->data[b->len] = '\0';
++}
++
++static void buf_str(struct Buf* b, const char* s) { buf_add(b, s, strlen(s)); }
++
++static void buf_fmt(struct Buf* b, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
++static void buf_fmt(struct Buf* b, const char* fmt, ...) {
++    char tmp[1024];
++    va_list ap;
++    va_start(ap, fmt);
++    int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
++    va_end(ap);
++    if (n > 0) { buf_add(b, tmp, (size_t)n < sizeof(tmp) ? (size_t)n : sizeof(tmp) - 1); }
++}
++
++static void buf_json_str(struct Buf* b, const char* s) {
++    buf_str(b, "\"");
++    for (const unsigned char* c = (const unsigned char*)s; *c; c++) {
++        if (*c == '"' || *c == '\\') { char e[2] = { '\\', (char)*c }; buf_add(b, e, 2); }
++        else if (*c < 0x20) { buf_fmt(b, "\\u%04x", *c); }
++        else { buf_add(b, (const char*)c, 1); }
++    }
++    buf_str(b, "\"");
++}
++
++static void send_json_result(int fd, int code, bool ok, const char* message) {
++    struct Buf b = { 0 };
++    buf_fmt(&b, "{\"ok\":%s,\"message\":", ok ? "true" : "false");
++    buf_json_str(&b, message ? message : "");
++    buf_str(&b, "}");
++    send_response(fd, code, "application/json", b.data, b.len, NULL);
++    free(b.data);
++}
++
++//////////////////////////
++// request parsing bits //
++//////////////////////////
++
++struct Request {
++    char method[8];
++    char path[256];
++    char query[512];
++    char pin[16];
++    long long contentLength;
++    char* body;         // bytes of the body already read with the headers
++    size_t bodyLen;
++};
++
++static int hex_val(char c) {
++    if (c >= '0' && c <= '9') { return c - '0'; }
++    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
++    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
++    return -1;
++}
++
++// value of a query parameter, URL-decoded
++static bool query_param(const char* query, const char* key, char* out, size_t outSize) {
++    size_t klen = strlen(key);
++    const char* p = query;
++    while (p && *p) {
++        if (!strncmp(p, key, klen) && p[klen] == '=') {
++            p += klen + 1;
++            size_t o = 0;
++            while (*p && *p != '&' && o + 1 < outSize) {
++                if (*p == '%' && hex_val(p[1]) >= 0 && hex_val(p[2]) >= 0) {
++                    out[o++] = (char)(hex_val(p[1]) * 16 + hex_val(p[2]));
++                    p += 3;
++                } else {
++                    out[o++] = (*p == '+') ? ' ' : *p;
++                    p++;
++                }
++            }
++            out[o] = '\0';
++            return true;
++        }
++        p = strchr(p, '&');
++        if (p) { p++; }
++    }
++    return false;
++}
++
++static bool read_request(int fd, struct Request* req, char* buf, size_t bufSize) {
++    size_t len = 0;
++    char* end = NULL;
++    while (!end) {
++        if (len + 1 >= bufSize) { return false; }
++        ssize_t n = recv(fd, buf + len, bufSize - 1 - len, 0);
++        if (n <= 0) { return false; }
++        len += (size_t)n;
++        buf[len] = '\0';
++        end = strstr(buf, "\r\n\r\n");
++    }
++    *end = '\0';
++    req->body = end + 4;
++    req->bodyLen = len - (size_t)(req->body - buf);
++
++    char target[800] = "";
++    if (sscanf(buf, "%7s %799s", req->method, target) != 2) { return false; }
++    char* q = strchr(target, '?');
++    if (q) { *q = '\0'; snprintf(req->query, sizeof(req->query), "%s", q + 1); }
++    snprintf(req->path, sizeof(req->path), "%s", target);
++
++    req->contentLength = 0;
++    for (char* line = strstr(buf, "\r\n"); line; line = strstr(line, "\r\n")) {
++        line += 2;
++        if (!strncasecmp(line, "Content-Length:", 15)) {
++            req->contentLength = atoll(line + 15);
++        } else if (!strncasecmp(line, "X-Pin:", 6)) {
++            const char* v = line + 6;
++            while (*v == ' ') { v++; }
++            size_t i = 0;
++            while (v[i] && v[i] != '\r' && i + 1 < sizeof(req->pin)) { req->pin[i] = v[i]; i++; }
++            req->pin[i] = '\0';
++        }
++    }
++    return true;
++}
++
++// stores the request body in a file, up to maxSize bytes
++static bool receive_body_to_file(int fd, struct Request* req, const char* path, unsigned long long maxSize, int* errCode, const char** errMsg) {
++    if (req->contentLength <= 0) { *errCode = 400; *errMsg = "The upload was empty."; return false; }
++    if ((unsigned long long)req->contentLength > maxSize) { *errCode = 413; *errMsg = "The file is too large."; return false; }
++    if ((unsigned long long)req->contentLength + (8ull << 20) > free_bytes(sUserPath)) {
++        *errCode = 507; *errMsg = "The TV doesn't have enough free space for this file."; return false;
++    }
++    FILE* f = fopen(path, "wb");
++    if (!f) { *errCode = 500; *errMsg = "Couldn't write the file on the TV."; return false; }
++    long long left = req->contentLength;
++    size_t first = req->bodyLen > (size_t)left ? (size_t)left : req->bodyLen;
++    bool ok = fwrite(req->body, 1, first, f) == first;
++    left -= first;
++    static char chunk[65536];
++    while (ok && left > 0) {
++        ssize_t n = recv(fd, chunk, left > (long long)sizeof(chunk) ? sizeof(chunk) : (size_t)left, 0);
++        if (n <= 0) { ok = false; break; }
++        ok = fwrite(chunk, 1, (size_t)n, f) == (size_t)n;
++        left -= n;
++    }
++    ok = (fclose(f) == 0) && ok;
++    if (!ok) {
++        unlink(path);
++        *errCode = 400; *errMsg = "The upload stopped before the whole file arrived.";
++    }
++    return ok;
++}
++
++//////////////
++// handlers //
++//////////////
++
++static void list_dir_json(struct Buf* b, const char* dir, bool (*filter)(const char*)) {
++    buf_str(b, "[");
++    DIR* d = opendir(dir);
++    bool first = true;
++    if (d) {
++        struct dirent* e;
++        while ((e = readdir(d)) != NULL) {
++            if (e->d_name[0] == '.') { continue; }
++            if (filter && !filter(e->d_name)) { continue; }
++            char path[2048];
++            path_join(path, sizeof(path), dir, e->d_name);
++            bool folder = is_dir(path);
++            buf_str(b, first ? "{\"name\":" : ",{\"name\":");
++            buf_json_str(b, e->d_name);
++            buf_fmt(b, ",\"size\":%lld,\"folder\":%s}", folder ? 0 : file_size(path), folder ? "true" : "false");
++            first = false;
++        }
++        closedir(d);
++    }
++    buf_str(b, "]");
++}
++
++static bool is_save_name(const char* name) {
++    return (!strncmp(name, "sm64_save_file", 14) && ends_with_nocase(name, ".bin"))
++        || !strcmp(name, "sm64config.txt");
++}
++
++static void handle_status(int fd) {
++    struct Buf b = { 0 };
++    char path[1200];
++    buf_str(&b, "{\"game\":");
++    buf_json_str(&b, get_version());
++    buf_str(&b, ",\"tv\":");
++    buf_json_str(&b, webos_info()->summary);
++    buf_fmt(&b, ",\"rom\":%s", gRomIsValid ? "true" : "false");
++    buf_fmt(&b, ",\"inGame\":%s", (gNetworkType != NT_NONE) ? "true" : "false");
++    buf_fmt(&b, ",\"free\":%llu", free_bytes(sUserPath));
++    buf_str(&b, ",\"mods\":");
++    list_dir_json(&b, sModsPath, NULL);
++    buf_str(&b, ",\"pendingMods\":[");
++    pthread_mutex_lock(&sLock);
++    for (int i = 0; i < sPendingCount; i++) {
++        const char* base = strrchr(sPending[i], '/');
++        if (i) { buf_str(&b, ","); }
++        buf_json_str(&b, base ? base + 1 : sPending[i]);
++    }
++    pthread_mutex_unlock(&sLock);
++    buf_str(&b, "],\"saves\":");
++    list_dir_json(&b, sUserPath, is_save_name);
++    buf_fmt(&b, ",\"restorePending\":%s", is_dir(sRestorePath) ? "true" : "false");
++    path_join(path, sizeof(path), sUserPath, "sm64coopdx.log");
++    buf_fmt(&b, ",\"logs\":{\"current\":%lld", file_size(path));
++    path_join(path, sizeof(path), sUserPath, "sm64coopdx-previous.log");
++    buf_fmt(&b, ",\"previous\":%lld", file_size(path));
++    path_join(path, sizeof(path), sUserPath, "crash.txt");
++    buf_fmt(&b, ",\"crash\":%lld}}", file_size(path));
++    send_response(fd, 200, "application/json", b.data, b.len, NULL);
++    free(b.data);
++}
++
++static void handle_rom_upload(int fd, struct Request* req) {
++    char tmp[1200];
++    path_join(tmp, sizeof(tmp), sUserPath, "phone-upload.rom.part");
++    int code = 500; const char* msg = "";
++    if (!receive_body_to_file(fd, req, tmp, MAX_ROM_UPLOAD, &code, &msg)) {
++        send_json_result(fd, code, false, msg);
++        return;
++    }
++    char err[256] = "";
++    bool ok = webos_rom_import_file(tmp, err, sizeof(err));
++    unlink(tmp);
++    if (!ok) {
++        send_json_result(fd, 400, false, err);
++        return;
++    }
++    send_json_result(fd, 200, true, gRomIsValid
++        ? "ROM saved. It is used the next time the game starts."
++        : "ROM saved. The game starts on the TV now.");
++}
++
++static void handle_mod_upload(int fd, struct Request* req) {
++    char name[256] = "";
++    query_param(req->query, "name", name, sizeof(name));
++    if (!safe_name(name) || !(ends_with_nocase(name, ".lua") || ends_with_nocase(name, ".zip")
++                              || ends_with_nocase(name, ".luac") || ends_with_nocase(name, ".ini"))) {
++        send_json_result(fd, 400, false, "Mods are .lua, .zip, .luac or (palettes) .ini files.");
++        return;
++    }
++    pthread_mutex_lock(&sLock);
++    bool full = sPendingCount >= MAX_PENDING;
++    pthread_mutex_unlock(&sLock);
++    if (full) {
++        send_json_result(fd, 429, false, "Too many mods are waiting. Go back to the main menu on the TV first.");
++        return;
++    }
++    mkdir(sInboxPath, 0755);
++    char path[1400];
++    path_join(path, sizeof(path), sInboxPath, name);
++    int code = 500; const char* msg = "";
++    if (!receive_body_to_file(fd, req, path, MAX_MOD_UPLOAD, &code, &msg)) {
++        send_json_result(fd, code, false, msg);
++        return;
++    }
++    pthread_mutex_lock(&sLock);
++    snprintf(sPending[sPendingCount++], sizeof(sPending[0]), "%s", path);
++    pthread_mutex_unlock(&sLock);
++    send_json_result(fd, 200, true, (gNetworkType == NT_NONE)
++        ? "Mod received. The TV adds it now."
++        : "Mod received. The TV adds it when you are back in the main menu.");
++}
++
++static void handle_mod_delete(int fd, struct Request* req) {
++    char name[256] = "";
++    query_param(req->query, "name", name, sizeof(name));
++    if (!safe_name(name)) {
++        send_json_result(fd, 400, false, "That isn't a mod name.");
++        return;
++    }
++    if (gNetworkType != NT_NONE) {
++        send_json_result(fd, 403, false, "Mods can be removed from the main menu only, not during a game.");
++        return;
++    }
++    char path[1400];
++    path_join(path, sizeof(path), sModsPath, name);
++    if (remove_tree(path) != 0) {
++        send_json_result(fd, 404, false, "That mod isn't on the TV.");
++        return;
++    }
++    pthread_mutex_lock(&sLock);
++    sRefreshMods = true;
++    snprintf(sPopup, sizeof(sPopup), "Removed mod '%s' from the phone page.", name);
++    pthread_mutex_unlock(&sLock);
++    send_json_result(fd, 200, true, "Mod removed.");
++}
++
++static void handle_saves_download(int fd) {
++    mz_zip_archive zip;
++    memset(&zip, 0, sizeof(zip));
++    if (!mz_zip_writer_init_heap(&zip, 0, 64 * 1024)) {
++        send_text(fd, 500, "Couldn't make the backup.");
++        return;
++    }
++    int count = 0;
++    DIR* d = opendir(sUserPath);
++    if (d) {
++        struct dirent* e;
++        while ((e = readdir(d)) != NULL) {
++            if (!is_save_name(e->d_name)) { continue; }
++            char path[2048];
++            path_join(path, sizeof(path), sUserPath, e->d_name);
++            if (mz_zip_writer_add_file(&zip, e->d_name, path, NULL, 0, MZ_BEST_COMPRESSION)) { count++; }
++        }
++        closedir(d);
++    }
++    void* data = NULL;
++    size_t size = 0;
++    if (count == 0 || !mz_zip_writer_finalize_heap_archive(&zip, &data, &size)) {
++        mz_zip_writer_end(&zip);
++        send_text(fd, 404, "There are no saves on the TV yet.");
++        return;
++    }
++    char headers[160];
++    time_t now = time(NULL);
++    struct tm tmv;
++    localtime_r(&now, &tmv);
++    strftime(headers, sizeof(headers), "Content-Disposition: attachment; filename=\"sm64coopdx-saves-%Y%m%d-%H%M.zip\"\r\n", &tmv);
++    send_response(fd, 200, "application/zip", data, size, headers);
++    mz_zip_writer_end(&zip);
++}
++
++static void handle_saves_restore(int fd, struct Request* req) {
++    char tmp[1200];
++    path_join(tmp, sizeof(tmp), sUserPath, "phone-restore.zip.part");
++    int code = 500; const char* msg = "";
++    if (!receive_body_to_file(fd, req, tmp, MAX_SAVE_UPLOAD, &code, &msg)) {
++        send_json_result(fd, code, false, msg);
++        return;
++    }
++    mz_zip_archive zip;
++    memset(&zip, 0, sizeof(zip));
++    if (!mz_zip_reader_init_file(&zip, tmp, 0)) {
++        unlink(tmp);
++        send_json_result(fd, 400, false, "This isn't a backup zip from this page.");
++        return;
++    }
++    remove_tree(sRestorePath);
++    mkdir(sRestorePath, 0755);
++    int restored = 0;
++    for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&zip); i++) {
++        char name[256];
++        mz_zip_reader_get_filename(&zip, i, name, sizeof(name));
++        if (!safe_name(name) || !is_save_name(name) || mz_zip_reader_is_file_a_directory(&zip, i)) { continue; }
++        char out[1400];
++        path_join(out, sizeof(out), sRestorePath, name);
++        if (mz_zip_reader_extract_to_file(&zip, i, out, 0)) { restored++; }
++    }
++    mz_zip_reader_end(&zip);
++    unlink(tmp);
++    if (restored == 0) {
++        remove_tree(sRestorePath);
++        send_json_result(fd, 400, false, "The zip has no sm64coopdx save files in it.");
++        return;
++    }
++    send_json_result(fd, 200, true, "Backup received. Close the game on the TV and start it again to use it.");
++}
++
++static void handle_log(int fd, struct Request* req) {
++    char which[32] = "current";
++    query_param(req->query, "f", which, sizeof(which));
++    const char* file = !strcmp(which, "previous") ? "sm64coopdx-previous.log"
++                     : !strcmp(which, "crash") ? "crash.txt" : "sm64coopdx.log";
++    if (!strcmp(file, "sm64coopdx.log")) { fflush(stdout); }
++    char path[1200];
++    path_join(path, sizeof(path), sUserPath, file);
++    FILE* f = fopen(path, "rb");
++    if (!f) {
++        send_text(fd, 404, "There is no such log on the TV.");
++        return;
++    }
++    fseek(f, 0, SEEK_END);
++    long size = ftell(f);
++    // send at most the last 4 MB
++    long start = size > (4l << 20) ? size - (4l << 20) : 0;
++    fseek(f, start, SEEK_SET);
++    size_t len = (size_t)(size - start);
++    char* data = malloc(len ? len : 1);
++    size_t got = data ? fread(data, 1, len, f) : 0;
++    fclose(f);
++    char headers[160];
++    snprintf(headers, sizeof(headers), "Content-Disposition: inline; filename=\"%s.txt\"\r\n", file);
++    send_response(fd, 200, "text/plain; charset=utf-8", data, got, headers);
++    free(data);
++}
++
++static bool check_pin(int fd, struct Request* req) {
++    time_t now = time(NULL);
++    pthread_mutex_lock(&sLock);
++    bool locked = now < sLockedUntil;
++    bool ok = !locked && !strcmp(req->pin, sPin);
++    if (!locked && !ok) {
++        if (++sBadPins >= PIN_TRIES) { sLockedUntil = now + PIN_LOCK_SECS; sBadPins = 0; }
++    } else if (ok) {
++        sBadPins = 0;
++    }
++    pthread_mutex_unlock(&sLock);
++    if (locked) {
++        send_json_result(fd, 429, false, "Too many wrong PINs. Wait a minute and try again.");
++    } else if (!ok) {
++        send_json_result(fd, 401, false, "Wrong PIN. It is shown on the TV.");
++    }
++    return ok;
++}
++
++static void handle_client(int fd) {
++    struct timeval tv = { .tv_sec = 30, .tv_usec = 0 };
++    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
++    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
++
++    static char header[MAX_HEADER];
++    struct Request req;
++    memset(&req, 0, sizeof(req));
++    if (!read_request(fd, &req, header, sizeof(header))) {
++        send_text(fd, 400, "Bad request");
++        return;
++    }
++
++    if (!strcmp(req.method, "GET") && (!strcmp(req.path, "/") || !strcmp(req.path, "/index.html"))) {
++        send_response(fd, 200, "text/html; charset=utf-8", sWebosTransferPage, strlen(sWebosTransferPage),
++                      "Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:\r\n");
++        return;
++    }
++    if (strncmp(req.path, "/api/", 5) != 0) {
++        send_text(fd, 404, "Not found");
++        return;
++    }
++    if (!check_pin(fd, &req)) { return; }
++
++    const char* p = req.path + 5;
++    bool get = !strcmp(req.method, "GET"), put = !strcmp(req.method, "PUT") || !strcmp(req.method, "POST");
++    bool del = !strcmp(req.method, "DELETE");
++    if (get && !strcmp(p, "status"))       { handle_status(fd); }
++    else if (put && !strcmp(p, "rom"))     { handle_rom_upload(fd, &req); }
++    else if (put && !strcmp(p, "mods"))    { handle_mod_upload(fd, &req); }
++    else if (del && !strcmp(p, "mods"))    { handle_mod_delete(fd, &req); }
++    else if (get && !strcmp(p, "saves"))   { handle_saves_download(fd); }
++    else if (put && !strcmp(p, "saves"))   { handle_saves_restore(fd, &req); }
++    else if (get && !strcmp(p, "log"))     { handle_log(fd, &req); }
++    else if (put && !strcmp(p, "quit")) {
++        pthread_mutex_lock(&sLock);
++        sQuitRequested = true;
++        pthread_mutex_unlock(&sLock);
++        send_json_result(fd, 200, true, "The game closes on the TV. Start it again from the TV's home screen.");
++    }
++    else { send_text(fd, 404, "Not found"); }
++}
++
++static void* server_thread(void* arg) {
++    int lfd = (int)(intptr_t)arg;
++    time_t lastRefresh = 0;
++    for (;;) {
++        time_t now = time(NULL);
++        if (now - lastRefresh >= 5) { refresh_url(); lastRefresh = now; }
++
++        fd_set set;
++        FD_ZERO(&set);
++        FD_SET(lfd, &set);
++        struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
++        int r = select(lfd + 1, &set, NULL, NULL, &tv);
++        if (r <= 0) { continue; }
++
++        struct sockaddr_in peer;
++        socklen_t plen = sizeof(peer);
++        int fd = accept(lfd, (struct sockaddr*)&peer, &plen);
++        if (fd < 0) { continue; }
++        if (peer.sin_family != AF_INET || !private_ipv4(ntohl(peer.sin_addr.s_addr))) {
++            send_text(fd, 403, "The phone page only answers devices on the TV's local network.");
++        } else {
++            handle_client(fd);
++        }
++        shutdown(fd, SHUT_WR);
++        close(fd);
++    }
++    return NULL;
++}
++
++/////////////////
++// public part //
++/////////////////
++
++static void load_or_make_pin(void) {
++    char path[1200];
++    path_join(path, sizeof(path), sUserPath, "transfer_pin.txt");
++    FILE* f = fopen(path, "r");
++    if (f) {
++        char line[16] = "";
++        if (fgets(line, sizeof(line), f) && isdigit((unsigned char)line[0]) && isdigit((unsigned char)line[1])
++            && isdigit((unsigned char)line[2]) && isdigit((unsigned char)line[3])) {
++            memcpy(sPin, line, 4);
++            sPin[4] = '\0';
++        }
++        fclose(f);
++    }
++    if (sPin[0]) { return; }
++    unsigned int r = 0;
++    int ufd = open("/dev/urandom", O_RDONLY);
++    if (ufd < 0 || read(ufd, &r, sizeof(r)) != (ssize_t)sizeof(r)) { r = (unsigned int)time(NULL) ^ (unsigned int)getpid(); }
++    if (ufd >= 0) { close(ufd); }
++    snprintf(sPin, sizeof(sPin), "%04u", r % 10000);
++    f = fopen(path, "w");
++    if (f) { fprintf(f, "%s\n", sPin); fclose(f); }
++}
++
++void webos_transfer_apply_pending_restore(const char* userPath) {
++    char restore[1100];
++    path_join(restore, sizeof(restore), userPath, "phone-restore");
++    DIR* d = opendir(restore);
++    if (!d) { return; }
++    struct dirent* e;
++    while ((e = readdir(d)) != NULL) {
++        if (!is_save_name(e->d_name)) { continue; }
++        char from[2048], to[2048], backup[2100];
++        path_join(from, sizeof(from), restore, e->d_name);
++        path_join(to, sizeof(to), userPath, e->d_name);
++        snprintf(backup, sizeof(backup), "%s.before-restore", to);
++        rename(to, backup);
++        if (rename(from, to) == 0) {
++            printf("webOS: restored %s from a phone backup\n", e->d_name);
++        }
++    }
++    closedir(d);
++    remove_tree(restore);
++}
++
++void webos_transfer_start(const char* userPath) {
++    if (sStarted) { return; }
++    sStarted = true;
++    snprintf(sUserPath, sizeof(sUserPath), "%s", userPath);
++    path_join(sModsPath, sizeof(sModsPath), userPath, MOD_DIRECTORY);
++    path_join(sInboxPath, sizeof(sInboxPath), userPath, "phone-inbox");
++    path_join(sRestorePath, sizeof(sRestorePath), userPath, "phone-restore");
++    remove_tree(sInboxPath);    // anything left from an earlier run was never imported
++    load_or_make_pin();
++    snprintf(sLine, sizeof(sLine), "Phone page: starting");
++
++    int lfd = socket(AF_INET, SOCK_STREAM, 0);
++    if (lfd < 0) { printf("webOS: phone page: no socket (%d)\n", errno); return; }
++    int one = 1;
++    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
++    fcntl(lfd, F_SETFD, FD_CLOEXEC);
++    for (int port = WEBOS_TRANSFER_PORT; port < WEBOS_TRANSFER_PORT + 10; port++) {
++        struct sockaddr_in addr;
++        memset(&addr, 0, sizeof(addr));
++        addr.sin_family = AF_INET;
++        addr.sin_addr.s_addr = htonl(INADDR_ANY);
++        addr.sin_port = htons((uint16_t)port);
++        if (bind(lfd, (struct sockaddr*)&addr, sizeof(addr)) == 0) { sPort = port; break; }
++    }
++    if (!sPort || listen(lfd, 4) != 0) {
++        printf("webOS: phone page: couldn't open a port (%d)\n", errno);
++        close(lfd);
++        snprintf(sLine, sizeof(sLine), "Phone page: not available");
++        return;
++    }
++    refresh_url();
++    pthread_t thread;
++    pthread_attr_t attr;
++    pthread_attr_init(&attr);
++    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
++    pthread_attr_setstacksize(&attr, 256 * 1024);
++    if (pthread_create(&thread, &attr, server_thread, (void*)(intptr_t)lfd) != 0) {
++        printf("webOS: phone page: no thread\n");
++        close(lfd);
++        sPort = 0;
++    }
++    pthread_attr_destroy(&attr);
++    printf("webOS: phone page on port %d (%s)\n", sPort, sUrl[0] ? sUrl : "no network address yet");
++}
++
++void webos_transfer_update(void) {
++    char popup[256] = "";
++    char next[512] = "";
++    bool refresh = false, quit = false;
++
++    pthread_mutex_lock(&sLock);
++    if (sPopup[0]) { snprintf(popup, sizeof(popup), "%s", sPopup); sPopup[0] = '\0'; }
++    refresh = sRefreshMods; sRefreshMods = false;
++    quit = sQuitRequested; sQuitRequested = false;
++    // mods are imported from the main menu only, as sm64coopdx refuses them in a game
++    if (sPendingCount > 0 && gGameInited && gNetworkType == NT_NONE) {
++        snprintf(next, sizeof(next), "%s", sPending[0]);
++        memmove(sPending[0], sPending[1], sizeof(sPending[0]) * (size_t)(sPendingCount - 1));
++        sPendingCount--;
++    }
++    pthread_mutex_unlock(&sLock);
++
++    if (popup[0]) { djui_popup_create(popup, 1); }
++    if (refresh && gNetworkType == NT_NONE) { mods_refresh_local(); }
++    if (next[0]) {
++        mod_import_file(next);
++        unlink(next);
++    }
++    if (quit) { game_exit(); }
++}
++
++const char* webos_transfer_url(void) {
++    static char copy[64];
++    pthread_mutex_lock(&sLock);
++    snprintf(copy, sizeof(copy), "%s", sUrl);
++    pthread_mutex_unlock(&sLock);
++    return copy;
++}
++
++const char* webos_transfer_pin(void) {
++    return sPin;
++}
++
++const char* webos_transfer_line(void) {
++    static char copy[160];
++    pthread_mutex_lock(&sLock);
++    snprintf(copy, sizeof(copy), "%s", sLine);
++    pthread_mutex_unlock(&sLock);
++    return copy;
++}
++
++#endif
+diff --git a/src/pc/webos_transfer.h b/src/pc/webos_transfer.h
+new file mode 100644
+index 0000000..3f0f066
+--- /dev/null
++++ b/src/pc/webos_transfer.h
+@@ -0,0 +1,31 @@
++#ifndef WEBOS_TRANSFER_H
++#define WEBOS_TRANSFER_H
++
++// The phone page of the LG webOS build: a small web server on the TV's local
++// network, protected by a 4-digit PIN, that takes the ROM, mods and save
++// backups from a phone or computer and hands out the game's logs.
++
++#include <stdbool.h>
++
++#define WEBOS_TRANSFER_PORT 47830
++
++#ifdef TARGET_WEBOS
++// Moves files restored from a backup into place. Call before the config and
++// save files are loaded.
++void webos_transfer_apply_pending_restore(const char* userPath);
++
++// Starts the server thread (once the user folder is known).
++void webos_transfer_start(const char* userPath);
++
++// Main-thread work: mod imports from the phone, popups, quitting on request.
++void webos_transfer_update(void);
++
++// "http://192.168.1.20:47830", or "" while the TV has no network address.
++const char* webos_transfer_url(void);
++const char* webos_transfer_pin(void);
++
++// One line for menus, e.g. "Phone page: http://192.168.1.20:47830  PIN 1234".
++const char* webos_transfer_line(void);
++#endif
++
++#endif
+diff --git a/src/pc/webos_transfer_page.h b/src/pc/webos_transfer_page.h
+new file mode 100644
+index 0000000..acab504
+--- /dev/null
++++ b/src/pc/webos_transfer_page.h
+@@ -0,0 +1,240 @@
++// Generated from webos_transfer_page.html by scripts/embed-page.py. Do not edit.
++#ifndef WEBOS_TRANSFER_PAGE_H
++#define WEBOS_TRANSFER_PAGE_H
++
++static const char sWebosTransferPage[] =
++    "<!doctype html>\n"
++    "<html lang=\"en\">\n"
++    "<head>\n"
++    "<meta charset=\"utf-8\">\n"
++    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
++    "<title>sm64coopdx on your TV</title>\n"
++    "<style>\n"
++    ":root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --text:#1d2129; --muted:#5f6775; --line:#dde1e7; --accent:#d62a2a; --ok:#1b8a4b; --bad:#c0392b; }\n"
++    "@media (prefers-color-scheme: dark) { :root { --bg:#14161a; --card:#1e2127; --text:#eceef2; --muted:#a2a9b6; --line:#2d323a; --accent:#ff5a4f; --ok:#4cc27e; --bad:#ff7a6b; } }\n"
++    "* { box-sizing: border-box; }\n"
++    "body { margin:0; font:16px/1.45 system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif; background:var(--bg); color:var(--text); }\n"
++    "header { padding:20px 16px 8px; max-width:640px; margin:0 auto; }\n"
++    "h1 { font-size:22px; margin:0 0 4px; }\n"
++    "header p { margin:0; color:var(--muted); font-size:14px; }\n"
++    "main { max-width:640px; margin:0 auto; padding:8px 16px 40px; }\n"
++    "section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; }\n"
++    "h2 { font-size:17px; margin:0 0 8px; }\n"
++    "p.hint { color:var(--muted); font-size:14px; margin:6px 0 10px; }\n"
++    "button, .btn { font:inherit; border:0; border-radius:10px; padding:10px 14px; background:var(--accent); color:#fff; cursor:pointer; text-decoration:none; display:inline-block; }\n"
++    "button.quiet, .btn.quiet { background:transparent; color:var(--text); border:1px solid var(--line); }\n"
++    "button:disabled { opacity:.5; cursor:default; }\n"
++    "input[type=file] { display:none; }\n"
++    "input[type=password], input[type=tel] { font:inherit; font-size:28px; letter-spacing:10px; text-align:center; width:180px; padding:8px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }\n"
++    "ul { list-style:none; padding:0; margin:8px 0 0; }\n"
++    "li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); font-size:15px; }\n"
++    "li span.size { color:var(--muted); font-size:13px; white-space:nowrap; }\n"
++    "li button { padding:6px 10px; font-size:14px; }\n"
++    ".state { font-weight:600; }\n"
++    ".ok { color:var(--ok); } .bad { color:var(--bad); }\n"
++    ".row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }\n"
++    "progress { width:100%; height:10px; margin-top:10px; display:none; }\n"
++    "#msg { position:sticky; bottom:12px; margin:12px auto 0; max-width:608px; padding:12px 14px; border-radius:12px; background:var(--text); color:var(--bg); display:none; font-size:15px; }\n"
++    "#login { text-align:center; }\n"
++    "#app { display:none; }\n"
++    "small { color:var(--muted); }\n"
++    "</style>\n"
++    "</head>\n"
++    "<body>\n"
++    "<header>\n"
++    "  <h1>sm64coopdx on your TV</h1>\n"
++    "  <p id=\"sub\">Send the game files from this phone or computer.</p>\n"
++    "</header>\n"
++    "<main>\n"
++    "  <section id=\"login\">\n"
++    "    <h2>Enter the PIN shown on the TV</h2>\n"
++    "    <p class=\"hint\">It's on the TV's setup screen and in the game's pause menu.</p>\n"
++    "    <form id=\"pinform\"><input id=\"pin\" type=\"tel\" inputmode=\"numeric\" maxlength=\"4\" autocomplete=\"off\" required> <p><button type=\"submit\">Continue</button></p></form>\n"
++    "  </section>\n"
++    "\n"
++    "  <div id=\"app\">\n"
++    "    <section>\n"
++    "      <h2>Game</h2>\n"
++    "      <p>ROM: <span id=\"romstate\" class=\"state\">\342\200\246</span></p>\n"
++    "      <p class=\"hint\">Use the Super Mario 64 (USA) ROM from a cartridge you own: an 8 MB .z64, .n64 or .v64 file with any name. The TV checks it and converts the byte order.</p>\n"
++    "      <div class=\"row\"><label class=\"btn\" for=\"romfile\">Upload ROM</label><input id=\"romfile\" type=\"file\" accept=\".z64,.n64,.v64,.bin,.rom\"></div>\n"
++    "      <progress id=\"romprog\" max=\"100\"></progress>\n"
++    "    </section>\n"
++    "\n"
++    "    <section>\n"
++    "      <h2>Mods</h2>\n"
++    "      <p class=\"hint\">sm64coopdx mods are .lua files or .zip archives (Lua mods, DynOS packs). They are added from the TV's main menu, not during a game.</p>\n"
++    "      <div class=\"row\"><label class=\"btn\" for=\"modfile\">Upload mod</label><input id=\"modfile\" type=\"file\" accept=\".lua,.zip,.luac,.ini\" multiple></div>\n"
++    "      <progress id=\"modprog\" max=\"100\"></progress>\n"
++    "      <ul id=\"mods\"></ul>\n"
++    "    </section>\n"
++    "\n"
++    "    <section>\n"
++    "      <h2>Saves</h2>\n"
++    "      <p class=\"hint\">A backup is a small zip with your save files and settings. A restored backup is used the next time the game starts.</p>\n"
++    "      <div class=\"row\"><button id=\"savedl\" class=\"quiet\">Download backup</button><label class=\"btn quiet\" for=\"savefile\">Restore a backup</label><input id=\"savefile\" type=\"file\" accept=\".zip\"></div>\n"
++    "      <ul id=\"saves\"></ul>\n"
++    "    </section>\n"
++    "\n"
++    "    <section>\n"
++    "      <h2>Trouble?</h2>\n"
++    "      <p class=\"hint\">The game's logs, to attach to a bug report.</p>\n"
++    "      <div class=\"row\" id=\"logs\"></div>\n"
++    "      <p class=\"hint\">Close the game on the TV, for example after restoring a backup:</p>\n"
++    "      <button id=\"quit\" class=\"quiet\">Close the game</button>\n"
++    "    </section>\n"
++    "    <p><small id=\"tv\"></small></p>\n"
++    "  </div>\n"
++    "  <div id=\"msg\"></div>\n"
++    "</main>\n"
++    "<script>\n"
++    "(function () {\n"
++    "  \"use strict\";\n"
++    "  var pin = sessionStorage.getItem(\"pin\") || \"\";\n"
++    "  var $ = function (id) { return document.getElementById(id); };\n"
++    "  var msgTimer = null;\n"
++    "\n"
++    "  function say(text, bad) {\n"
++    "    var m = $(\"msg\");\n"
++    "    m.textContent = text;\n"
++    "    m.style.display = \"block\";\n"
++    "    m.style.outline = bad ? \"3px solid var(--bad)\" : \"none\";\n"
++    "    clearTimeout(msgTimer);\n"
++    "    msgTimer = setTimeout(function () { m.style.display = \"none\"; }, 6000);\n"
++    "  }\n"
++    "\n"
++    "  function size(n) {\n"
++    "    if (n < 0) { return \"\"; }\n"
++    "    if (n < 1024) { return n + \" B\"; }\n"
++    "    if (n < 1048576) { return (n / 1024).toFixed(0) + \" KB\"; }\n"
++    "    return (n / 1048576).toFixed(1) + \" MB\";\n"
++    "  }\n"
++    "\n"
++    "  function api(method, path, body, progressId) {\n"
++    "    return new Promise(function (resolve, reject) {\n"
++    "      var x = new XMLHttpRequest();\n"
++    "      x.open(method, \"/api/\" + path);\n"
++    "      x.setRequestHeader(\"X-Pin\", pin);\n"
++    "      var bar = progressId ? $(progressId) : null;\n"
++    "      if (bar && x.upload) {\n"
++    "        bar.value = 0; bar.style.display = \"block\";\n"
++    "        x.upload.onprogress = function (e) { if (e.lengthComputable) { bar.value = e.loaded * 100 / e.total; } };\n"
++    "      }\n"
++    "      x.onload = function () {\n"
++    "        if (bar) { bar.style.display = \"none\"; }\n"
++    "        var data = null;\n"
++    "        try { data = JSON.parse(x.responseText); } catch (e) { data = { ok: x.status === 200, message: x.responseText }; }\n"
++    "        if (x.status === 401) { showLogin(data.message); reject(data); return; }\n"
++    "        if (x.status !== 200 || data.ok === false) { reject(data); return; }\n"
++    "        resolve(data);\n"
++    "      };\n"
++    "      x.onerror = function () { if (bar) { bar.style.display = \"none\"; } reject({ message: \"The TV didn't answer. Is the game still open?\" }); };\n"
++    "      x.send(body || null);\n"
++    "    });\n"
++    "  }\n"
++    "\n"
++    "  function showLogin(text) {\n"
++    "    sessionStorage.removeItem(\"pin\");\n"
++    "    $(\"app\").style.display = \"none\";\n"
++    "    $(\"login\").style.display = \"block\";\n"
++    "    if (text) { say(text, true); }\n"
++    "  }\n"
++    "\n"
++    "  function render(s) {\n"
++    "    $(\"login\").style.display = \"none\";\n"
++    "    $(\"app\").style.display = \"block\";\n"
++    "    $(\"romstate\").textContent = s.rom ? \"ready\" : \"missing\";\n"
++    "    $(\"romstate\").className = \"state \" + (s.rom ? \"ok\" : \"bad\");\n"
++    "    $(\"sub\").textContent = s.inGame ? \"A game is running on the TV.\" : \"The TV is on the main menu.\";\n"
++    "    $(\"tv\").textContent = \"sm64coopdx \" + s.game + \" \302\267 \" + s.tv + \" \302\267 \" + size(s.free) + \" free\";\n"
++    "\n"
++    "    var mods = $(\"mods\"); mods.innerHTML = \"\";\n"
++    "    (s.pendingMods || []).forEach(function (n) {\n"
++    "      var li = document.createElement(\"li\");\n"
++    "      li.innerHTML = \"<span></span><span class='size'>waiting for the main menu</span>\";\n"
++    "      li.firstChild.textContent = n; mods.appendChild(li);\n"
++    "    });\n"
++    "    s.mods.forEach(function (m) {\n"
++    "      var li = document.createElement(\"li\");\n"
++    "      var name = document.createElement(\"span\"); name.textContent = m.name + (m.folder ? \"/\" : \"\");\n"
++    "      var right = document.createElement(\"span\"); right.className = \"row\";\n"
++    "      var sz = document.createElement(\"span\"); sz.className = \"size\"; sz.textContent = m.folder ? \"folder\" : size(m.size);\n"
++    "      var del = document.createElement(\"button\"); del.className = \"quiet\"; del.textContent = \"Remove\";\n"
++    "      del.onclick = function () {\n"
++    "        if (!confirm(\"Remove \" + m.name + \" from the TV?\")) { return; }\n"
++    "        api(\"DELETE\", \"mods?name=\" + encodeURIComponent(m.name)).then(function (r) { say(r.message); refresh(); }, function (e) { say(e.message, true); });\n"
++    "      };\n"
++    "      right.appendChild(sz); right.appendChild(del);\n"
++    "      li.appendChild(name); li.appendChild(right); mods.appendChild(li);\n"
++    "    });\n"
++    "    if (!mods.children.length) { mods.innerHTML = \"<li><span class='size'>No mods of your own yet. The built-in mods are always there.</span></li>\"; }\n"
++    "\n"
++    "    var saves = $(\"saves\"); saves.innerHTML = \"\";\n"
++    "    s.saves.forEach(function (f) {\n"
++    "      var li = document.createElement(\"li\");\n"
++    "      li.innerHTML = \"<span></span><span class='size'></span>\";\n"
++    "      li.firstChild.textContent = f.name; li.lastChild.textContent = size(f.size);\n"
++    "      saves.appendChild(li);\n"
++    "    });\n"
++    "    if (s.restorePending) {\n"
++    "      var li = document.createElement(\"li\"); li.innerHTML = \"<span class='size'>A restored backup is used at the next start.</span>\"; saves.appendChild(li);\n"
++    "    }\n"
++    "\n"
++    "    var logs = $(\"logs\"); logs.innerHTML = \"\";\n"
++    "    [[\"current\", \"This launch\"], [\"previous\", \"Previous launch\"], [\"crash\", \"Last crash\"]].forEach(function (l) {\n"
++    "      if (s.logs[l[0]] < 0) { return; }\n"
++    "      var b = document.createElement(\"button\"); b.className = \"quiet\"; b.textContent = l[1] + \" (\" + size(s.logs[l[0]]) + \")\";\n"
++    "      b.onclick = function () { download(\"log?f=\" + l[0], \"sm64coopdx-\" + l[0] + \".txt\"); };\n"
++    "      logs.appendChild(b);\n"
++    "    });\n"
++    "  }\n"
++    "\n"
++    "  function download(path, name) {\n"
++    "    var x = new XMLHttpRequest();\n"
++    "    x.open(\"GET\", \"/api/\" + path); x.setRequestHeader(\"X-Pin\", pin); x.responseType = \"blob\";\n"
++    "    x.onload = function () {\n"
++    "      if (x.status !== 200) { x.response.text().then(function (t) { say(t, true); }); return; }\n"
++    "      var a = document.createElement(\"a\"); a.href = URL.createObjectURL(x.response); a.download = name;\n"
++    "      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);\n"
++    "    };\n"
++    "    x.send();\n"
++    "  }\n"
++    "\n"
++    "  function refresh() { return api(\"GET\", \"status\").then(render, function (e) { if (e && e.message) { say(e.message, true); } }); }\n"
++    "\n"
++    "  function upload(input, path, progressId, after) {\n"
++    "    var files = Array.prototype.slice.call(input.files);\n"
++    "    input.value = \"\";\n"
++    "    var next = function () {\n"
++    "      var f = files.shift();\n"
++    "      if (!f) { refresh(); return; }\n"
++    "      var p = typeof path === \"function\" ? path(f) : path;\n"
++    "      api(\"PUT\", p, f, progressId).then(function (r) { say(r.message); if (after) { after(); } next(); },\n"
++    "                                        function (e) { say(f.name + \": \" + (e.message || \"upload failed\"), true); refresh(); });\n"
++    "    };\n"
++    "    next();\n"
++    "  }\n"
++    "\n"
++    "  $(\"pinform\").onsubmit = function (e) {\n"
++    "    e.preventDefault();\n"
++    "    pin = $(\"pin\").value.trim();\n"
++    "    sessionStorage.setItem(\"pin\", pin);\n"
++    "    refresh();\n"
++    "  };\n"
++    "  $(\"romfile\").onchange = function () { upload(this, \"rom\", \"romprog\"); };\n"
++    "  $(\"modfile\").onchange = function () { upload(this, function (f) { return \"mods?name=\" + encodeURIComponent(f.name); }, \"modprog\"); };\n"
++    "  $(\"savefile\").onchange = function () { upload(this, \"saves\", null); };\n"
++    "  $(\"savedl\").onclick = function () { download(\"saves\", \"sm64coopdx-saves.zip\"); };\n"
++    "  $(\"quit\").onclick = function () {\n"
++    "    if (!confirm(\"Close the game on the TV?\")) { return; }\n"
++    "    api(\"POST\", \"quit\").then(function (r) { say(r.message); }, function (e) { say(e.message, true); });\n"
++    "  };\n"
++    "\n"
++    "  if (pin) { refresh(); }\n"
++    "  setInterval(function () { if (pin && document.visibilityState === \"visible\" && $(\"app\").style.display === \"block\") { refresh(); } }, 5000);\n"
++    "})();\n"
++    "</script>\n"
++    "</body>\n"
++    "</html>\n";
++
++#endif
+diff --git a/src/pc/webos_transfer_page.html b/src/pc/webos_transfer_page.html
+new file mode 100644
+index 0000000..0d7ec3e
+--- /dev/null
++++ b/src/pc/webos_transfer_page.html
+@@ -0,0 +1,233 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>sm64coopdx on your TV</title>
++<style>
++:root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --text:#1d2129; --muted:#5f6775; --line:#dde1e7; --accent:#d62a2a; --ok:#1b8a4b; --bad:#c0392b; }
++@media (prefers-color-scheme: dark) { :root { --bg:#14161a; --card:#1e2127; --text:#eceef2; --muted:#a2a9b6; --line:#2d323a; --accent:#ff5a4f; --ok:#4cc27e; --bad:#ff7a6b; } }
++* { box-sizing: border-box; }
++body { margin:0; font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
++header { padding:20px 16px 8px; max-width:640px; margin:0 auto; }
++h1 { font-size:22px; margin:0 0 4px; }
++header p { margin:0; color:var(--muted); font-size:14px; }
++main { max-width:640px; margin:0 auto; padding:8px 16px 40px; }
++section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; }
++h2 { font-size:17px; margin:0 0 8px; }
++p.hint { color:var(--muted); font-size:14px; margin:6px 0 10px; }
++button, .btn { font:inherit; border:0; border-radius:10px; padding:10px 14px; background:var(--accent); color:#fff; cursor:pointer; text-decoration:none; display:inline-block; }
++button.quiet, .btn.quiet { background:transparent; color:var(--text); border:1px solid var(--line); }
++button:disabled { opacity:.5; cursor:default; }
++input[type=file] { display:none; }
++input[type=password], input[type=tel] { font:inherit; font-size:28px; letter-spacing:10px; text-align:center; width:180px; padding:8px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
++ul { list-style:none; padding:0; margin:8px 0 0; }
++li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); font-size:15px; }
++li span.size { color:var(--muted); font-size:13px; white-space:nowrap; }
++li button { padding:6px 10px; font-size:14px; }
++.state { font-weight:600; }
++.ok { color:var(--ok); } .bad { color:var(--bad); }
++.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
++progress { width:100%; height:10px; margin-top:10px; display:none; }
++#msg { position:sticky; bottom:12px; margin:12px auto 0; max-width:608px; padding:12px 14px; border-radius:12px; background:var(--text); color:var(--bg); display:none; font-size:15px; }
++#login { text-align:center; }
++#app { display:none; }
++small { color:var(--muted); }
++</style>
++</head>
++<body>
++<header>
++  <h1>sm64coopdx on your TV</h1>
++  <p id="sub">Send the game files from this phone or computer.</p>
++</header>
++<main>
++  <section id="login">
++    <h2>Enter the PIN shown on the TV</h2>
++    <p class="hint">It's on the TV's setup screen and in the game's pause menu.</p>
++    <form id="pinform"><input id="pin" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" required> <p><button type="submit">Continue</button></p></form>
++  </section>
++
++  <div id="app">
++    <section>
++      <h2>Game</h2>
++      <p>ROM: <span id="romstate" class="state">…</span></p>
++      <p class="hint">Use the Super Mario 64 (USA) ROM from a cartridge you own: an 8 MB .z64, .n64 or .v64 file with any name. The TV checks it and converts the byte order.</p>
++      <div class="row"><label class="btn" for="romfile">Upload ROM</label><input id="romfile" type="file" accept=".z64,.n64,.v64,.bin,.rom"></div>
++      <progress id="romprog" max="100"></progress>
++    </section>
++
++    <section>
++      <h2>Mods</h2>
++      <p class="hint">sm64coopdx mods are .lua files or .zip archives (Lua mods, DynOS packs). They are added from the TV's main menu, not during a game.</p>
++      <div class="row"><label class="btn" for="modfile">Upload mod</label><input id="modfile" type="file" accept=".lua,.zip,.luac,.ini" multiple></div>
++      <progress id="modprog" max="100"></progress>
++      <ul id="mods"></ul>
++    </section>
++
++    <section>
++      <h2>Saves</h2>
++      <p class="hint">A backup is a small zip with your save files and settings. A restored backup is used the next time the game starts.</p>
++      <div class="row"><button id="savedl" class="quiet">Download backup</button><label class="btn quiet" for="savefile">Restore a backup</label><input id="savefile" type="file" accept=".zip"></div>
++      <ul id="saves"></ul>
++    </section>
++
++    <section>
++      <h2>Trouble?</h2>
++      <p class="hint">The game's logs, to attach to a bug report.</p>
++      <div class="row" id="logs"></div>
++      <p class="hint">Close the game on the TV, for example after restoring a backup:</p>
++      <button id="quit" class="quiet">Close the game</button>
++    </section>
++    <p><small id="tv"></small></p>
++  </div>
++  <div id="msg"></div>
++</main>
++<script>
++(function () {
++  "use strict";
++  var pin = sessionStorage.getItem("pin") || "";
++  var $ = function (id) { return document.getElementById(id); };
++  var msgTimer = null;
++
++  function say(text, bad) {
++    var m = $("msg");
++    m.textContent = text;
++    m.style.display = "block";
++    m.style.outline = bad ? "3px solid var(--bad)" : "none";
++    clearTimeout(msgTimer);
++    msgTimer = setTimeout(function () { m.style.display = "none"; }, 6000);
++  }
++
++  function size(n) {
++    if (n < 0) { return ""; }
++    if (n < 1024) { return n + " B"; }
++    if (n < 1048576) { return (n / 1024).toFixed(0) + " KB"; }
++    return (n / 1048576).toFixed(1) + " MB";
++  }
++
++  function api(method, path, body, progressId) {
++    return new Promise(function (resolve, reject) {
++      var x = new XMLHttpRequest();
++      x.open(method, "/api/" + path);
++      x.setRequestHeader("X-Pin", pin);
++      var bar = progressId ? $(progressId) : null;
++      if (bar && x.upload) {
++        bar.value = 0; bar.style.display = "block";
++        x.upload.onprogress = function (e) { if (e.lengthComputable) { bar.value = e.loaded * 100 / e.total; } };
++      }
++      x.onload = function () {
++        if (bar) { bar.style.display = "none"; }
++        var data = null;
++        try { data = JSON.parse(x.responseText); } catch (e) { data = { ok: x.status === 200, message: x.responseText }; }
++        if (x.status === 401) { showLogin(data.message); reject(data); return; }
++        if (x.status !== 200 || data.ok === false) { reject(data); return; }
++        resolve(data);
++      };
++      x.onerror = function () { if (bar) { bar.style.display = "none"; } reject({ message: "The TV didn't answer. Is the game still open?" }); };
++      x.send(body || null);
++    });
++  }
++
++  function showLogin(text) {
++    sessionStorage.removeItem("pin");
++    $("app").style.display = "none";
++    $("login").style.display = "block";
++    if (text) { say(text, true); }
++  }
++
++  function render(s) {
++    $("login").style.display = "none";
++    $("app").style.display = "block";
++    $("romstate").textContent = s.rom ? "ready" : "missing";
++    $("romstate").className = "state " + (s.rom ? "ok" : "bad");
++    $("sub").textContent = s.inGame ? "A game is running on the TV." : "The TV is on the main menu.";
++    $("tv").textContent = "sm64coopdx " + s.game + " · " + s.tv + " · " + size(s.free) + " free";
++
++    var mods = $("mods"); mods.innerHTML = "";
++    (s.pendingMods || []).forEach(function (n) {
++      var li = document.createElement("li");
++      li.innerHTML = "<span></span><span class='size'>waiting for the main menu</span>";
++      li.firstChild.textContent = n; mods.appendChild(li);
++    });
++    s.mods.forEach(function (m) {
++      var li = document.createElement("li");
++      var name = document.createElement("span"); name.textContent = m.name + (m.folder ? "/" : "");
++      var right = document.createElement("span"); right.className = "row";
++      var sz = document.createElement("span"); sz.className = "size"; sz.textContent = m.folder ? "folder" : size(m.size);
++      var del = document.createElement("button"); del.className = "quiet"; del.textContent = "Remove";
++      del.onclick = function () {
++        if (!confirm("Remove " + m.name + " from the TV?")) { return; }
++        api("DELETE", "mods?name=" + encodeURIComponent(m.name)).then(function (r) { say(r.message); refresh(); }, function (e) { say(e.message, true); });
++      };
++      right.appendChild(sz); right.appendChild(del);
++      li.appendChild(name); li.appendChild(right); mods.appendChild(li);
++    });
++    if (!mods.children.length) { mods.innerHTML = "<li><span class='size'>No mods of your own yet. The built-in mods are always there.</span></li>"; }
++
++    var saves = $("saves"); saves.innerHTML = "";
++    s.saves.forEach(function (f) {
++      var li = document.createElement("li");
++      li.innerHTML = "<span></span><span class='size'></span>";
++      li.firstChild.textContent = f.name; li.lastChild.textContent = size(f.size);
++      saves.appendChild(li);
++    });
++    if (s.restorePending) {
++      var li = document.createElement("li"); li.innerHTML = "<span class='size'>A restored backup is used at the next start.</span>"; saves.appendChild(li);
++    }
++
++    var logs = $("logs"); logs.innerHTML = "";
++    [["current", "This launch"], ["previous", "Previous launch"], ["crash", "Last crash"]].forEach(function (l) {
++      if (s.logs[l[0]] < 0) { return; }
++      var b = document.createElement("button"); b.className = "quiet"; b.textContent = l[1] + " (" + size(s.logs[l[0]]) + ")";
++      b.onclick = function () { download("log?f=" + l[0], "sm64coopdx-" + l[0] + ".txt"); };
++      logs.appendChild(b);
++    });
++  }
++
++  function download(path, name) {
++    var x = new XMLHttpRequest();
++    x.open("GET", "/api/" + path); x.setRequestHeader("X-Pin", pin); x.responseType = "blob";
++    x.onload = function () {
++      if (x.status !== 200) { x.response.text().then(function (t) { say(t, true); }); return; }
++      var a = document.createElement("a"); a.href = URL.createObjectURL(x.response); a.download = name;
++      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
++    };
++    x.send();
++  }
++
++  function refresh() { return api("GET", "status").then(render, function (e) { if (e && e.message) { say(e.message, true); } }); }
++
++  function upload(input, path, progressId, after) {
++    var files = Array.prototype.slice.call(input.files);
++    input.value = "";
++    var next = function () {
++      var f = files.shift();
++      if (!f) { refresh(); return; }
++      var p = typeof path === "function" ? path(f) : path;
++      api("PUT", p, f, progressId).then(function (r) { say(r.message); if (after) { after(); } next(); },
++                                        function (e) { say(f.name + ": " + (e.message || "upload failed"), true); refresh(); });
++    };
++    next();
++  }
++
++  $("pinform").onsubmit = function (e) {
++    e.preventDefault();
++    pin = $("pin").value.trim();
++    sessionStorage.setItem("pin", pin);
++    refresh();
++  };
++  $("romfile").onchange = function () { upload(this, "rom", "romprog"); };
++  $("modfile").onchange = function () { upload(this, function (f) { return "mods?name=" + encodeURIComponent(f.name); }, "modprog"); };
++  $("savefile").onchange = function () { upload(this, "saves", null); };
++  $("savedl").onclick = function () { download("saves", "sm64coopdx-saves.zip"); };
++  $("quit").onclick = function () {
++    if (!confirm("Close the game on the TV?")) { return; }
++    api("POST", "quit").then(function (r) { say(r.message); }, function (e) { say(e.message, true); });
++  };
++
++  if (pin) { refresh(); }
++  setInterval(function () { if (pin && document.visibilityState === "visible" && $("app").style.display === "block") { refresh(); } }, 5000);
++})();
++</script>
++</body>
++</html>
 diff --git a/tools/sound_data_to_32bit.py b/tools/sound_data_to_32bit.py
 new file mode 100644
 index 0000000..d881443

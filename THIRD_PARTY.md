@@ -4,7 +4,8 @@
 
 This license covers the files written for this port: scripts/, compat/*.py,
 webos/ (app metadata and icons), docs/, .github/, and the new files that
-patches/sm64coopdx-webos.patch adds (src/pc/webos_info.c, src/pc/webos_info.h,
+patches/sm64coopdx-webos.patch adds (src/pc/webos_info.c/.h, webos_rom.c/.h,
+webos_transfer.c/.h, webos_transfer_page.html/.h, webos_sdl.c/.h,
 tools/sound_data_to_32bit.py, mods/webos-tv.lua).
 
 It does not cover:
@@ -32,9 +33,15 @@ packed into the app under `licenses/`, next to this file.
 | [miniaudio](https://miniaud.io), [stb_vorbis](https://github.com/nothings/stb) | bundled in sm64coopdx | Public domain or MIT-0 | `src/pc/utils` in sm64coopdx |
 | GCC runtime (libstdc++, libgcc), linked statically | from buildroot-nc4 | GPL v3 with the GCC Runtime Library Exception | [buildroot-nc4](https://github.com/openlgtv/buildroot-nc4) |
 
+### Shipped next to the game
+
+| Project | Version | License | Source |
+|---|---|---|---|
+| [SDL-webOS](https://github.com/webosbrew/SDL-webOS) (SDL2 for webOS, `lib/libSDL2-2.0.so.0`) | release-2.30.12-webos.6 | zlib | Prebuilt release, downloaded and checked by SHA-256 in `scripts/build.sh` |
+
 ### Used from the TV at run time (not shipped)
 
-SDL2, OpenGL ES (libGLESv2), glibc and zlib come from the TV's own system.
+OpenGL ES (libGLESv2), glibc and zlib come from the TV's own system, and so does SDL2 when the game falls back to the TV's own copy.
 
 ## Source code
 

@@ -31,11 +31,24 @@ jobs:
             --readelf work/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-readelf \
             --markdown compat.md
           cat compat.md >> "$GITHUB_STEP_SUMMARY"
+          # the bundled SDL-webOS has to load too; the game falls back to the
+          # TV's own SDL (checked above) when it can't open the display
+          python3 compat/check-compat.py work/sdl-webos/lib/libSDL2-2.0.so.0 \
+            --readelf work/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-readelf \
+            --markdown compat-sdl.md
+          cat compat-sdl.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Homebrew Channel manifest
+        run: |
+          python3 scripts/hbc-manifest.py webos/appinfo.json dist "${{ github.repository }}" > dist/com.tk.sm64coopdx.manifest.json
+          cat dist/com.tk.sm64coopdx.manifest.json
 
       - uses: actions/upload-artifact@v7
         with:
           name: ipk
-          path: dist/*.ipk
+          path: |
+            dist/*.ipk
+            dist/*.manifest.json
 
       - name: Release on version bump
         if: github.ref == 'refs/heads/main'
@@ -47,8 +60,10 @@ jobs:
             awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
             printf '\n### Which webOS releases can load this build\n\nChecked against library lists from real LG firmware images. "Loads" means every library and function the game needs is there; it is not a play test.\n\n' >> notes.md
             cat compat.md >> notes.md
+            printf '\nThe bundled SDL-webOS library loads on the same releases:\n\n' >> notes.md
+            cat compat-sdl.md >> notes.md
             printf '\nBring your own Super Mario 64 US ROM. No game data is included.\n' >> notes.md
-            gh release create "v$VER" dist/*.ipk --title "v$VER" --notes-file notes.md
+            gh release create "v$VER" dist/*.ipk dist/*.manifest.json --title "v$VER" --notes-file notes.md
           fi
         env:
           GH_TOKEN: ${{ github.token }}

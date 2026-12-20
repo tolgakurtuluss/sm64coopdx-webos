@@ -17,7 +17,7 @@
 > The game is play-tested on one TV so far (LG 50UN73006LA, webOS 5). Every build is checked against the libraries of 14 real LG firmware images, from webOS 1.2 (2014) to webOS 11 (2026), and loads on all of them (see [Supported Hardware](#supported-hardware)). If you try it on another TV, please [report how it runs](../../issues/new?template=tv-report.yml): a short form asks for your TV model and webOS version.
 
 > [!IMPORTANT]
-> **No game data is included.** You need your own Super Mario 64 **US** ROM (`.z64`); the game builds its assets from it on the TV. Installing needs a **rooted TV with Homebrew Channel** or Developer Mode.
+> **No game data is included.** You need your own Super Mario 64 **US** ROM (`.z64`, `.n64` or `.v64`); the game builds its assets from it on the TV. Installing needs a **rooted TV with Homebrew Channel** or Developer Mode.
 
 <p align="center">
   <a href="docs/screenshots/coopnet-rules-on-tv.jpg"><img src="docs/screenshots/coopnet-rules-on-tv.jpg" width="720" alt="sm64coopdx running on an LG webOS TV"></a><br>
@@ -34,8 +34,11 @@
 - **One build for every webOS TV:** the binary needs only glibc 2.7 and uses the TV's own SDL2. Functions that older TVs lack are optional, with fallbacks (callback audio for SDL 2.0.0-2.0.2, line-by-line gamepad mappings, window-size display info). CI checks each build against 14 firmware images, webOS 1.2 to 11.
 - **Settings that suit your TV:** on first start the game reads the webOS release, model and memory, and picks a low, mid or high performance tier for its graphics defaults.
 - **webOS TV mod (Lua):** a built-in mod shows a controls card for gamepad and remote, an optional FPS meter, and what the game knows about the TV (`/tv` in chat). Lua mods can tell they run on a TV: `get_os_name()` returns `"webOS"` and `get_webos_info()` describes the set.
-- **Your ROM, found automatically:** put the ROM on a USB drive and the game picks it up while the "No rom detected" screen is open. It copies the ROM to its save folder, so the drive is needed once.
-- **Gamepad, keyboard and remote:** USB or Bluetooth gamepads work out of the box. When LG's virtual gamepads (network input, Magic Remote) show up next to a real one, the real gamepad is used as player 1. The remote drives the menus, and **Back** opens the pause menu.
+- **Phone page:** the TV shows an address and a 4-digit PIN. Open it on a phone or computer on the same network to upload the ROM and mods, download or restore a save backup, and download the game's logs. No SSH, no PC step.
+- **Your ROM, in any byte order:** `.z64`, `.n64` and `.v64` dumps are converted and checked against the US ROM. A USB drive works too: the top level, a `Super Mario 64` or `sm64coopdx` folder, or RetroArch's `roms/n64`. The game copies the ROM to its own folder, so the drive is needed once.
+- **Play with the remote:** the arrows move Mario, OK and the colour keys are the action buttons, 2/4/6/8 turn the camera. In menus the remote works as before, and **Back** opens the pause menu, which shows the phone page's address and PIN.
+- **Gamepads:** USB or Bluetooth gamepads work out of the box. When LG's virtual gamepads (network input, Magic Remote) show up next to a real one, the real gamepad is used as player 1.
+- **Up-to-date SDL:** the app ships [webosbrew's SDL-webOS](https://github.com/webosbrew/SDL-webOS) (2.30), the SDL that Moonlight TV uses. If it can't open the display on a TV, the game starts again on the TV's own SDL and keeps using that.
 - **Co-op by direct connection:** host or join by IP, with other TVs or with sm64coopdx on PC.
 - **Crash reports on the TV:** a crash writes `crash.txt` (registers, stack, backtrace, memory map) next to the game log, so a bug seen on one TV can be fixed.
 - **Mods included:** the mods and DynOS packs that ship with sm64coopdx are packaged with the app.
@@ -73,8 +76,9 @@ webOS 7 and newer (2022+) number their releases after the year in LG's own docs 
 ### Requirements
 
 - An LG webOS TV, rooted with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), or in Developer Mode
-- Your own Super Mario 64 **US** ROM in `.z64` byte order
-- A USB or Bluetooth gamepad (recommended)
+- Your own Super Mario 64 **US** ROM (`.z64`, `.n64` or `.v64`, any file name)
+- A phone or computer on the same network as the TV, or a USB drive, to hand over the ROM
+- A USB or Bluetooth gamepad (recommended; the remote works too)
 
 ### Quick Start
 
@@ -83,15 +87,23 @@ webOS 7 and newer (2022+) number their releases after the year in LG's own docs 
    ```bash
    ares-install --device tv com.tk.sm64coopdx_<version>_arm.ipk
    ```
-3. Copy your ROM to a USB drive, at the top level or in a folder named `sm64coopdx`, and plug the drive into the TV.
-4. Start **sm64coopdx**. The first start takes a while, because the assets are built from the ROM.
+3. Start **sm64coopdx**. Without a ROM it shows an address such as `http://192.168.1.20:47830` and a PIN.
+4. Open that address on a phone or computer on the same network, enter the PIN and upload your ROM. The game starts on the TV as soon as the ROM checks out. The first start takes a while, because the assets are built from the ROM.
 
-On a rooted TV you can also copy the ROM over SSH:
+Or put the ROM on a USB drive (top level, a `Super Mario 64` or `sm64coopdx` folder, or RetroArch's `roms/n64`) and plug it in while that screen is open.
 
-```bash
-cat "Super Mario 64 (USA).z64" | ssh root@TV_IP_ADDRESS \
-  "mkdir -p /media/internal/sm64coopdx && cat > /media/internal/sm64coopdx/sm64-usa.z64"
-```
+### Phone page
+
+The same address works while the game runs; the main menu and the pause menu show it with the PIN. It answers only devices on your local network, and after 5 wrong PINs it waits a minute.
+
+| Section | What it does |
+|---|---|
+| Game | Upload the ROM (any byte order). It is checked before it is saved. |
+| Mods | Upload `.lua` and `.zip` mods (Lua mods, DynOS packs) and remove them. The TV adds them from the main menu, as sm64coopdx doesn't take new mods during a game. |
+| Saves | Download a backup zip (save files and settings) or restore one. A restored backup is put in place at the next start. |
+| Trouble? | Download the log of this launch, the launch before, and the last crash report. Close the game from the phone. |
+
+The PIN is kept in `transfer_pin.txt` in the game's folder; delete it for a new one.
 
 ### Controls
 
@@ -106,7 +118,20 @@ cat "Super Mario 64 (USA).z64" | ssh root@TV_IP_ADDRESS \
 | Start | Space | Pause |
 | Back / Select | Tab | Player list |
 
-On the **TV remote**, the arrows and OK move through menus and **Back** opens the pause menu. In the game the arrows only turn the camera. Every key can be changed in **Options > Controls**.
+On the **TV remote**:
+
+| Remote | Game |
+|---|---|
+| Arrows | Move |
+| OK or Green | Jump (A) |
+| Red | Punch (B) |
+| Yellow | Z (crouch, ground pound) |
+| Blue | R (camera mode) |
+| 2 / 8 / 4 / 6 | Camera up / down / left / right (C buttons) |
+| 0 or Play | Start |
+| Back | Pause menu, and back in menus |
+
+In menus, chat and text boxes the arrows and OK work as usual. **Options > Controls > Play with the TV remote** turns the game mapping off, for example when a keyboard is plugged in. Every key can be changed in **Options > Controls**.
 
 ### Playing together
 
@@ -131,7 +156,7 @@ Settings you changed before (from 0.1.7) are kept. If your TV keeps up, raise th
 
 ### Files on the TV
 
-The app runs in the webOS app jail. Its log, `crash.txt`, saves, config and the copied ROM are in:
+The easiest way to get the logs is the phone page's **Trouble?** section. The app runs in the webOS app jail. Its log (`sm64coopdx.log`, and `sm64coopdx-previous.log` from the launch before), `crash.txt`, saves, config and the copied ROM are in:
 
 ```
 /media/developer/apps/usr/palm/applications/com.tk.sm64coopdx/.sm64coopdx/
@@ -175,22 +200,27 @@ Needs a Linux x86_64 host with `git curl make python3 gcc hexdump tar node npm`.
 | `scripts/build.sh` | Full build: SDK, sources, libraries, game, package |
 | `scripts/build-deps.sh` | Lua, libjuice and CoopNet for armv7 softfp |
 | `scripts/make-ipk.sh` | Stages the app and packs it with `ares-package` |
+| `scripts/embed-page.py` | Builds the phone page into the game as a C string |
+| `scripts/hbc-manifest.py` | Writes the Homebrew Channel manifest for a release |
 | `webos/` | `appinfo.json` and icons |
 | `compat/` | Firmware symbol lists and the load check CI runs on every build |
 
 ## How the port works
 
-Most of sm64coopdx builds for ARM as is. These parts needed changes for webOS:
+Most of sm64coopdx builds for ARM as is. These parts needed changes for webOS. The phone page, the remote mapping, ROM conversion, USB folders and the bundled SDL in 0.3.0 follow ideas from [Web Mario 64](https://github.com/pustal/Web-Mario-64) by pustal, written anew for this port (no code was copied).
 
 - **Toolchain:** the [buildroot-nc4](https://github.com/openlgtv/buildroot-nc4) webOS SDK (armv7, softfp ABI, glibc 2.12 sysroot). Lua 5.3, libjuice and CoopNet are rebuilt from source, because upstream's ARM libraries are hard-float. libstdc++ and libgcc are linked statically.
 - **Graphics:** the OpenGL ES 2.0 renderer, the same path upstream uses for Raspberry Pi. The generated shaders are fixed for Mali's strict GLSL ES compiler (no float and int mixing, no reserved words as names).
 - **32-bit sound data:** sm64coopdx ships its sound banks pre-built for 64-bit pointers. `tools/sound_data_to_32bit.py` rewrites the banks and sequence tables into the 32-bit layout at build time.
 - **Memory alignment:** the game's memory pools hand out 8-byte-aligned memory on 32-bit ARM, where NEON stores of 8-byte types fault otherwise.
-- **SDL across webOS releases:** the game uses the SDL2 that ships on each TV (2.0.0 on webOS 1 up to 2.0.14 on webOS 7-11). Functions added after SDL 2.0.0 are linked weakly and checked at run time: without `SDL_QueueAudio` (before 2.0.4) sound goes through an audio callback with its own ring buffer, without `SDL_GameControllerAddMappingsFromRW` the gamepad database is added line by line, and rumble is skipped when the TV's SDL has none. The remote's Back key (scancode 482, or AC_BACK on older SDLs) acts as Escape, and the window is always full screen.
+- **SDL across webOS releases:** when it falls back to the TV's own SDL2, the game uses the SDL2 that ships on each TV (2.0.0 on webOS 1 up to 2.0.14 on webOS 7-11). Functions added after SDL 2.0.0 are linked weakly and checked at run time: without `SDL_QueueAudio` (before 2.0.4) sound goes through an audio callback with its own ring buffer, without `SDL_GameControllerAddMappingsFromRW` the gamepad database is added line by line, and rumble is skipped when the TV's SDL has none. The remote's Back key (scancode 482, or AC_BACK on older SDLs) acts as Escape, and the window is always full screen.
 - **Knowing the TV:** `webos_info.c` reads the webOS release (`/var/run/nyx/os_info.json`, or `/etc/starfish-release` on old sets), the model, `/proc/meminfo` and the SDL version, writes them to the log and picks the performance tier.
 - **Load check:** `compat/check-compat.py` reads the binary's needed libraries and symbols (with glibc versions) and compares them with 14 firmware images. CI fails if any release can no longer load the game, and the table goes into the release notes.
 - **Menus:** the menu scale on the TV keeps every panel, buttons included, on screen.
 - **No libcurl:** the online update check is turned off.
+- **Phone page:** `webos_transfer.c` is a small web server on its own thread (port 47830, or the next free one) with a page built in from `webos_transfer_page.html`. Uploads are written to files first; mods are handed to sm64coopdx's own importer on the main thread, from the main menu only. `webos_rom.c` converts `.n64` and `.v64` dumps and checks the MD5 of the US ROM.
+- **Remote:** `gfx_sdl.c` maps the remote's keys to the game's default keyboard bindings while no menu, chat or text box is open, and remembers what each pressed key became so its release always matches.
+- **Bundled SDL with a way back:** the game's RUNPATH is `$ORIGIN/lib`, where SDL-webOS 2.30 sits. `webos_sdl.c` writes a marker before opening the display and removes it once the window is up. If the display can't be opened, or a start died with the marker still there, the game starts itself again with `LD_LIBRARY_PATH` set to the TV's libraries (which comes before RUNPATH) and remembers that in `use-tv-sdl`. Delete that file to try the bundled SDL again.
 
 ## Release Process
 

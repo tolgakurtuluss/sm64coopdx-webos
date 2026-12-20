@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+Ideas from [Web Mario 64](https://github.com/pustal/Web-Mario-64) by pustal, written anew for this port.
+
+- **Phone page:** the TV shows an address and a 4-digit PIN. On a phone or computer on the same network you can upload the ROM and mods, download or restore a save backup, download the game's logs and close the game. The setup screen, the main menu and the pause menu show the address and PIN. Only devices on the local network get an answer, and 5 wrong PINs lock it for a minute.
+- **ROMs:** `.n64` and `.v64` dumps are converted to `.z64` and checked against the US ROM, with a clear message for a wrong file. USB drives are searched in a `Super Mario 64` folder and in RetroArch's `roms/n64` and `roms/nintendo64` folders too.
+- **Remote:** while you play, the arrows move Mario, OK and Green jump, Red punches, Yellow is Z, Blue is R, 2/8/4/6 turn the camera and 0 or Play is Start. Menus work as before. Turn it off in Options > Controls > Play with the TV remote.
+- **SDL-webOS:** the app now ships webosbrew's SDL-webOS 2.30 (zlib license). If it can't open the display on a TV, the game starts again on the TV's own SDL and keeps using it. The CI load check covers both.
+- **Logs:** the log of the launch before is kept as `sm64coopdx-previous.log`.
+- **Homebrew Channel:** each release has a `com.tk.sm64coopdx.manifest.json` for Homebrew Channel repositories.
+
 ## 0.2.2
 
 - CoopNet: when a lobby refuses the join ("Failed to join the lobby!"), the popup now says why this can happen and what works instead. CoopNet turns a join away when the lobby's host runs a build its server recognises and the joining build isn't one of them. Lobbies hosted from the TV don't have that limit, so friends on the VR, iOS and Android ports (public) or on PC (with a password) can join them.
